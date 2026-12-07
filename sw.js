@@ -1,8 +1,8 @@
 // Service worker: guarda la app en caché para que funcione sin conexión.
 // Sube el número de versión cuando cambies archivos, para que el iPhone baje la nueva.
-const CACHE = 'dia-v8';
+const CACHE = 'delta-v9';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/logo.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

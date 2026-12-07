@@ -1,6 +1,6 @@
 {
-  "name": "Día — Salud y productividad",
-  "short_name": "Día",
+  "name": "Delta Tasks",
+  "short_name": "Delta Tasks",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

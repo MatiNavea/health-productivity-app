@@ -1,4 +1,4 @@
-// Día — app de salud y productividad (PWA). Datos guardados en localStorage.
+// Delta Tasks — app de salud y productividad (PWA). Datos guardados en localStorage.
 (() => {
   'use strict';
   const KEY = 'dia-app-v1';
@@ -706,7 +706,7 @@
     $('#ring').style.strokeDashoffset = RING * (1 - ms / durationOf(timer().mode));
     $('#timer-start').textContent = timer().running ? 'Pausar' : (ms < durationOf(timer().mode) ? 'Seguir' : 'Iniciar');
     $$('#mode-seg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === timer().mode));
-    document.title = timer().running ? `${$('#timer').textContent} · Día` : 'Día — Salud y productividad';
+    document.title = timer().running ? `${$('#timer').textContent} · Delta` : 'Delta Tasks';
     clearInterval(tick);
     if (timer().running) tick = setInterval(renderTimer, 500);
   }
@@ -1136,7 +1136,7 @@
   $('#export').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `dia-respaldo-${dayKey()}.json`; a.click();
+    a.href = URL.createObjectURL(blob); a.download = `delta-respaldo-${dayKey()}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
   $('#import').addEventListener('change', async (e) => {
@@ -1194,7 +1194,7 @@
     let body = '';
     if (step === 'welcome') body = `
       <img src="icons/icon-192.png" class="ob-logo" alt="">
-      <h2>${ob.editing ? 'Tu perfil' : 'Bienvenido a Día'}</h2>
+      <h2>${ob.editing ? 'Tu perfil' : 'Bienvenido a Delta Tasks'}</h2>
       <p class="ob-sub">${ob.editing ? 'Ajusta la app a cómo trabajas.' : 'Organiza tus tareas, tu foco y tu salud en un solo lugar. Te haré unas preguntas rápidas para adaptarla a ti.'}</p>
       <label class="ob-label">¿Cómo te llamas?</label>
       <input id="ob-name" class="ob-input" placeholder="Tu nombre" maxlength="30" value="${esc(ob.name)}" autocomplete="given-name">`;

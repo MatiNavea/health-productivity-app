@@ -1,4 +1,8 @@
-# Día — Salud y productividad
+# Delta Tasks
+
+<img src="icons/logo.svg" width="96" alt="Ícono de Delta Tasks">
+
+Parte de la línea de apps **Delta** de matinavea-lab. El símbolo es un porfiroclasto tipo delta: un clasto con colas que indican el sentido del movimiento, como la app indica hacia dónde avanza tu día.
 
 App web instalable (PWA) para iPhone, con tema oscuro y cuatro pestañas:
 
