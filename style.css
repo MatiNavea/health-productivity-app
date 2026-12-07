@@ -563,3 +563,22 @@ html, body { overflow-x: hidden; }
 .title-edit { width: 100%; font: inherit; font-size: 16px; font-weight: 500; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; margin: 2px 0 10px; }
 .title-edit:focus { outline: none; border-color: var(--accent-line); }
 .task.pressing .task-inner { transform: scale(.98); }
+
+/* ---- Calendarios de hábitos (Summary) ---- */
+:root { --c0: #6EA1C0; --c1: #9CC4DB; --c2: #4F8CB2; --on-c: #13242D; }
+:root[data-theme="light"] { --c0: #0E5B8B; --c1: #6EA1C0; --c2: #346283; --on-c: #FFFFFF; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --c0: #0E5B8B; --c1: #6EA1C0; --c2: #346283; --on-c: #FFFFFF; } }
+.hcal-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin: 0 -4px; }
+.hcal-track::-webkit-scrollbar { display: none; }
+.hcal { flex: 0 0 100%; scroll-snap-align: start; padding: 0 4px; }
+.hcal-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px; }
+.hcal-head b { font-weight: 600; font-size: 15px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hcal-ic { width: 26px; height: 26px; border-radius: 8px; background: var(--surface-2); display: grid; place-items: center; font-size: 13px; color: var(--accent); flex: none; }
+.hcal-count { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.heat .hd { background: var(--track); color: var(--muted); }
+.heat .hd.on { color: var(--on-c) !important; font-weight: 700; }
+.heat .hd.c0 { background: var(--c0); } .heat .hd.c1 { background: var(--c1); } .heat .hd.c2 { background: var(--c2); }
+.heat .hd.future { background: transparent; color: var(--faint); box-shadow: inset 0 0 0 1px var(--line); }
+.hcal-dots { display: flex; justify-content: center; gap: 6px; margin-top: 12px; min-height: 6px; }
+.hcal-dots i { width: 6px; height: 6px; border-radius: 99px; background: var(--stroke); transition: width .2s; }
+.hcal-dots i.on { width: 18px; background: var(--accent); }

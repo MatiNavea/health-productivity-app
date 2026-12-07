@@ -998,20 +998,16 @@
     const first = new Date(sumCursor.getFullYear(), sumCursor.getMonth(), 1);
     const nDays = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     $('#sum-title').textContent = monthName(first);
-    let html = '<span class="blank"></span>'.repeat((first.getDay() + 6) % 7);
     let tasksDone = 0, focusMin = 0, workMin = 0;
     const monthKeys = [];
     for (let i = 1; i <= nDays; i++) {
       const k = dayKey(new Date(first.getFullYear(), first.getMonth(), i));
       monthKeys.push(k);
-      const sc = dayScore(k);
       tasksDone += tasksOn(k).filter((t) => t.done).length;
       focusMin += state.focus[k] || 0;
       const w = state.workdays[k]; if (w) workMin += ((w.end || (k === today ? Date.now() : w.start)) - w.start) / 60000;
-      html += `<button class="${k > today ? 'future' : 'l' + sc.level} ${k === today ? 'today' : ''} ${k === sumSelected ? 'sel' : ''}" data-k="${k}">${i}</button>`;
     }
-    $('#heat').innerHTML = html;
-    $$('#heat button').forEach((b) => b.addEventListener('click', () => { sumSelected = b.dataset.k; renderSummary(); }));
+    renderHabitCalendars(first, monthKeys);
     $('#month-stats').innerHTML = `
       <div class="stat"><b>${tasksDone}</b><span>tareas hechas</span></div>
       <div class="stat"><b>${fmtMin(focusMin)}</b><span>de foco</span></div>
@@ -1036,6 +1032,39 @@
         : 'Tus estimaciones son muy precisas. ¡Bien!'}</p>`;
     renderDayDetail(sumSelected);
   }
+  // Un calendario por hábito (y agua), deslizable hacia el lado
+  let hcalIndex = 0;
+  function habitCalendars() {
+    const list = state.habits.map((h, i) => ({ key: 'h:' + h.id, name: h.name, ic: GROUP_IC[h.group] || '•', color: i % 3, done: (k) => !!h.done[k] }));
+    list.push({ key: 'water', name: `Agua · ${state.settings.waterGoal} vasos`, ic: '💧', color: 1, done: (k) => (state.health[k]?.water || 0) >= state.settings.waterGoal });
+    return list;
+  }
+  function renderHabitCalendars(first, monthKeys) {
+    const today = dayKey();
+    const cals = habitCalendars();
+    const offset = (first.getDay() + 6) % 7;
+    const track = $('#hcal-track');
+    const prevScroll = track.scrollLeft;
+    track.innerHTML = cals.map((c) => {
+      const past = monthKeys.filter((k) => k <= today);
+      const count = past.filter((k) => c.done(k)).length;
+      let run = 0, d = new Date(); if (!c.done(dayKey(d))) d = addDays(d, -1); while (c.done(dayKey(d)) && run < 1000) { run++; d = addDays(d, -1); }
+      const days = monthKeys.map((k, i) => `<button class="hd ${k > today ? 'future' : c.done(k) ? 'on c' + c.color : ''} ${k === today ? 'today' : ''} ${k === sumSelected ? 'sel' : ''}" data-k="${k}">${i + 1}</button>`).join('');
+      return `<div class="hcal">
+        <div class="hcal-head"><span class="hcal-ic">${c.ic}</span><b>${esc(c.name)}</b><span class="hcal-count">${count}/${past.length || 0} días${run > 1 ? ` · 🔥 ${run}` : ''}</span></div>
+        <div class="heat-dow"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+        <div class="heat">${'<span class="blank"></span>'.repeat(offset)}${days}</div>
+      </div>`;
+    }).join('');
+    $('#hcal-dots').innerHTML = cals.length > 1 ? cals.map((_, i) => `<i class="${i === hcalIndex ? 'on' : ''}"></i>`).join('') : '';
+    track.scrollLeft = prevScroll || hcalIndex * track.clientWidth;
+    $$('#hcal-track .hd').forEach((b) => b.addEventListener('click', () => { sumSelected = b.dataset.k; renderSummary(); }));
+  }
+  $('#hcal-track').addEventListener('scroll', () => {
+    const t = $('#hcal-track');
+    const i = Math.round(t.scrollLeft / Math.max(1, t.clientWidth));
+    if (i !== hcalIndex) { hcalIndex = i; $$('#hcal-dots i').forEach((d, j) => d.classList.toggle('on', j === i)); }
+  }, { passive: true });
   function renderDayDetail(k) {
     const ts = tasksOn(k).sort((a, b) => a.order - b.order);
     const hs = state.habits, h = state.health[k] || {}, sc = dayScore(k);

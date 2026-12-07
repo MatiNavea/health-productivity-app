@@ -10,7 +10,7 @@ App web instalable (PWA) para iPhone, con tema oscuro y cuatro pestañas:
 - **Focus**: foco de la semana arriba; pomodoro asociado a una tarea; mezclador de sonidos combinables con grabaciones reales (lluvia, tormenta, mar, río, viento, fogata, cafetería, biblioteca, teclado; ver CREDITS.md) y ruido marrón y música de YouTube (Lofi Girl, piano, video de estudio o tu propio link).
 - **Habits**: hábitos por momento del día con racha y registro de 14 días; mantén presionado un hábito para editarlo o borrarlo.
 - **Health**: agua, sueño y ánimo, con gráficos de los últimos 7 días.
-- **Summary**: calendario del mes en que cada día se colorea según cuánto cumpliste (tareas, hábitos y foco), más el detalle de cada día.
+- **Summary**: un calendario del mes por cada hábito y por la meta de agua (se desliza hacia el lado), con los días cumplidos pintados y la racha; debajo, tareas hechas, foco, jornada, tiempo por etiqueta y detalle de cada día.
 
 El **Reporte del día** (en el menú lateral) resume jornada, foco, tareas, hábitos y salud, y se puede compartir o copiar. La primera vez, un asistente pregunta tu nombre, a qué te dedicas (y sugiere etiquetas), tu horario y días de trabajo, y tus metas; se puede editar después en **Perfil**. Desde el menú lateral (☰ o deslizando desde el borde izquierdo) se accede a todas las secciones y a los ajustes.
 
