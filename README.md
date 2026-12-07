@@ -2,12 +2,12 @@
 
 App web instalable (PWA) para iPhone, con tema oscuro y cuatro pestañas:
 
-- **Tasks**: calendario semanal o mensual; tareas por día con subtareas, proyectos con color, tiempo estimado, hora estimada de término y vista por horario; prioridad arrastrando (mantener presionado) y borrar deslizando a la izquierda, con opción de deshacer; tareas recurrentes; bandeja sin fecha; jornada laboral (iniciar/terminar); botón "Hacer pomodoro para esta tarea" con comparación estimado vs real; mensajes de ánimo; hábitos por momento del día con racha.
+- **Tasks**: calendario semanal o mensual; tareas por día con subtareas, etiquetas con color, tiempo estimado, hora estimada de término y vista por horario; prioridad arrastrando (mantener presionado) y borrar deslizando a la izquierda, con opción de deshacer; tareas recurrentes; bandeja sin fecha; jornada laboral (iniciar/terminar); botón "Hacer pomodoro para esta tarea" con comparación estimado vs real; mensajes de ánimo; hábitos por momento del día con racha.
 - **Focus**: pomodoro asociado a una tarea, con registro de minutos de foco por tarea y por día.
 - **Health**: agua, sueño y ánimo, con gráficos de los últimos 7 días.
 - **Summary**: calendario del mes en que cada día se colorea según cuánto cumpliste (tareas, hábitos y foco), más el detalle de cada día.
 
-El **Reporte del día** (en el menú lateral) resume jornada, foco, tareas, hábitos y salud, y se puede compartir o copiar. Desde el menú lateral (☰ o deslizando desde el borde izquierdo) se accede a todas las secciones y a los ajustes.
+El **Reporte del día** (en el menú lateral) resume jornada, foco, tareas, hábitos y salud, y se puede compartir o copiar. La primera vez, un asistente pregunta tu nombre, a qué te dedicas (y sugiere etiquetas), tu horario y días de trabajo, y tus metas; se puede editar después en **Perfil**. Desde el menú lateral (☰ o deslizando desde el borde izquierdo) se accede a todas las secciones y a los ajustes.
 
 Paleta: Pearl `#F6F2EF`, Harbor `#B0C0CC`, Midnight `#363E4F`, Santorini `#D9DFE3`, Sea Green `#8EA39D`.
 

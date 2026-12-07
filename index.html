@@ -43,6 +43,7 @@
     <button data-go="health">Salud</button>
     <button data-go="summary">Resumen</button>
     <hr>
+    <button data-go="profile">Perfil y preferencias</button>
     <button data-go="settings">Ajustes y respaldo</button>
     <button data-go="report" class="report-link">Reporte del día</button>
   </nav>
@@ -63,6 +64,7 @@
 
     <div class="day-head">
       <div>
+        <p id="greeting" class="greeting"></p>
         <h2 id="day-title"></h2>
         <p id="day-sub" class="muted small"></p>
       </div>
@@ -208,6 +210,8 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<div id="onboard" class="onboard" aria-modal="true" role="dialog"><div class="ob-card"></div></div>
+
 <dialog id="hours">
   <form method="dialog" class="settings">
     <h2>Horario laboral</h2>
@@ -229,9 +233,9 @@
     <label>Inicio <input type="time" id="set-wstart"></label>
     <label>Término <input type="time" id="set-wend"></label>
     <hr>
-    <h3>Proyectos</h3>
+    <h3>Etiquetas</h3>
     <ul id="set-projects" class="set-projects"></ul>
-    <div class="sub-form"><input id="new-project" placeholder="Nuevo proyecto…" maxlength="30"><button type="button" id="add-project" aria-label="Agregar proyecto">+</button></div>
+    <div class="sub-form"><input id="new-project" placeholder="Nueva etiqueta…" maxlength="30"><button type="button" id="add-project" aria-label="Agregar etiqueta">+</button></div>
     <hr>
     <p class="small muted">Tus datos se guardan solo en este teléfono. Haz un respaldo de vez en cuando.</p>
     <div class="row-center">

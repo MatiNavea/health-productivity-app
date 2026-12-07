@@ -16,16 +16,13 @@
     v: 3,
     tasks: [],      // {id, title, date|null, est, done, doneOn, order, subs:[], focusMin, project, recurId}
     recurring: [],  // {id, title, est, project, subs:[títulos], rule, dow, start, made:{fecha:true}}
-    projects: [
-      { id: 'p-doc', name: 'Doctorado', color: '#B0C0CC' },
-      { id: 'p-teach', name: 'Docencia', color: '#8EA39D' },
-      { id: 'p-pers', name: 'Personal', color: '#C7B49F' },
-    ],
+    projects: [],   // etiquetas: {id, name, color}
+    profile: { name: '', occupation: '', onboarded: false },
     habits: [],     // {id, name, group, done: {fecha: true}}
     focus: {},      // {fecha: minutos}
     health: {},     // {fecha: {water, sleep, mood}}
     workdays: {},   // {fecha: {start: ms, end: ms|null}}
-    settings: { focusMin: 25, breakMin: 5, waterGoal: 8, workStart: '09:00', workEnd: '18:00' },
+    settings: { focusMin: 25, breakMin: 5, waterGoal: 8, workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], report: 'weekly' },
     timer: null,
     focusTask: null,
     lastProject: null,
@@ -53,7 +50,7 @@
     }
     s.tasks = s.tasks.map((t) => ({ project: null, recurId: null, ...t }));
     s.settings = { ...d.settings, ...s.settings };
-    s.recurring ||= []; s.workdays ||= {}; s.projects ||= d.projects;
+    s.recurring ||= []; s.workdays ||= {}; s.projects ||= []; s.profile = { ...d.profile, ...(s.profile || {}) };
     s.v = 3;
     return s;
   }
@@ -129,6 +126,7 @@
     else if (go === 'inbox') { showTab('tasks'); selectDay('inbox'); }
     else if (go === 'habits') { showTab('tasks'); if (selected === 'inbox') selectDay(dayKey()); setTimeout(() => $('#habits-anchor').scrollIntoView({ behavior: 'smooth' }), 50); }
     else if (go === 'settings') openSettings();
+    else if (go === 'profile') openOnboarding(true);
     else if (go === 'report') { reportDay = dayKey(); showTab('report'); }
     else showTab(go);
   }));
@@ -237,11 +235,13 @@
     const st = state.settings;
     const hours = `<button type="button" class="wd-hours" id="wd-hours" aria-label="Editar horario laboral">${st.workStart}–${st.workEnd} <span>✎</span></button>`;
     let info = '', action = '';
-    if (selected > today || (!w && selected < today)) info = selected > today ? 'Horario laboral' : 'Jornada no registrada';
+    const isWorkDay = st.workDays.includes(parseKey(selected).getDay());
+    if (!w && !isWorkDay) { info = 'Día libre'; action = selected === today ? '<button type="button" class="wd-act muted" id="wd-start">Trabajar igual</button>' : ''; }
+    else if (selected > today || (!w && selected < today)) info = selected > today ? 'Horario laboral' : 'Jornada no registrada';
     else if (!w) { info = 'Jornada'; action = '<button type="button" class="wd-act" id="wd-start">Iniciar</button>'; }
     else if (!w.end) { info = `Desde ${fmtClock(new Date(w.start))} · <b>${fmtMin((Date.now() - w.start) / 60000)}</b>`; action = '<button type="button" class="wd-act" id="wd-end">Terminar</button>'; }
     else { info = `${fmtClock(new Date(w.start))}–${fmtClock(new Date(w.end))} · <b>${fmtMin((w.end - w.start) / 60000)}</b>`; action = selected === today ? '<button type="button" class="wd-act muted" id="wd-reopen">Reanudar</button>' : ''; }
-    box.innerHTML = `<span class="wd-ic">◷</span><span class="wd-info">${info}</span>${hours}${action}`;
+    box.innerHTML = `<span class="wd-ic">◷</span><span class="wd-info">${info}</span>${!w && !isWorkDay ? '' : hours}${action}`;
     const a = $('#wd-start', box), e = $('#wd-end', box), r = $('#wd-reopen', box), h = $('#wd-hours', box);
     if (a) a.onclick = () => { state.workdays[today] = { start: Date.now(), end: null }; save(); renderWorkday(); renderTasks(); toast('Jornada iniciada. ¡Buen día! ☀︎'); };
     if (e) e.onclick = () => { const snap = snapshot(); state.workdays[today].end = Date.now(); save(); renderWorkday(); toast('Jornada terminada. Tu reporte está en el menú', snap); };
@@ -261,7 +261,7 @@
   // ---------- Tareas ----------
   $('#task-est').innerHTML = EST_OPTIONS.map((m) => `<option value="${m}" ${m === 25 ? 'selected' : ''}>${estLabel(m)}</option>`).join('');
   function renderProjectPick() {
-    $('#proj-pick').innerHTML = [{ id: '', name: 'Sin proyecto', color: 'transparent' }, ...state.projects].map((p) =>
+    $('#proj-pick').innerHTML = [{ id: '', name: 'Sin etiqueta', color: 'transparent' }, ...state.projects].map((p) =>
       `<button type="button" class="pchip ${(state.lastProject || '') === p.id ? 'on' : ''}" data-p="${p.id}">${p.id ? `<i style="background:${p.color}"></i>` : ''}${esc(p.name)}</button>`).join('');
     $$('#proj-pick .pchip').forEach((b) => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { state.lastProject = b.dataset.p || null; save(); renderProjectPick(); $('#task-input').focus(); }; });
   }
@@ -323,6 +323,8 @@
     const today = dayKey();
     const inbox = selected === 'inbox';
     $('#habits-wrap').style.display = inbox ? 'none' : '';
+    const h = new Date().getHours();
+    $('#greeting').textContent = state.profile.name && selected === today ? `${h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches'}, ${state.profile.name}` : '';
     if (inbox) $('#day-title').textContent = 'Sin fecha';
     else {
       const d = parseKey(selected);
@@ -397,7 +399,7 @@
             <form class="sub-form"><input placeholder="Agregar subtarea…" maxlength="100"><button type="submit" aria-label="Agregar subtarea">+</button></form>
             ${t.done ? '' : `<button class="pomo-btn">${TOMATO} Hacer pomodoro para esta tarea</button>`}
             <div class="panel-grid">
-              <label>Proyecto<select class="proj-edit"><option value="">Sin proyecto</option>${state.projects.map((p) => `<option value="${p.id}" ${p.id === t.project ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+              <label>Etiqueta<select class="proj-edit"><option value="">Sin etiqueta</option>${state.projects.map((p) => `<option value="${p.id}" ${p.id === t.project ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
               <label>Estimado<select class="est-edit">${EST_OPTIONS.map((m) => `<option value="${m}" ${m === t.est ? 'selected' : ''}>${estLabel(m)}</option>`).join('')}</select></label>
               <label>Día<input type="date" class="date-edit" value="${t.date || ''}"></label>
               ${t.date ? `<label>Repetir<select class="rep-edit"><option value="none">No</option>${Object.entries(REPEAT_LABEL).map(([k, v]) => `<option value="${k}" ${tpl && tpl.rule === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
@@ -762,9 +764,9 @@
     const withReal = doneMonth.filter((t) => t.focusMin);
     const factor = withReal.length ? withReal.reduce((s, t) => s + t.focusMin, 0) / withReal.reduce((s, t) => s + t.est, 0) : null;
     $('#proj-summary').innerHTML = `
-      <div class="card-head"><h3>Por proyecto</h3></div>
+      <div class="card-head"><h3>Por etiqueta</h3></div>
       ${byProj.length ? byProj.map((x) => `<div class="pbar"><span><i style="background:${x.p.color}"></i>${esc(x.p.name)}</span><div><i style="width:${(x.min / maxMin) * 100}%;background:${x.p.color}"></i></div><b>${fmtMin(x.min)}</b></div>`).join('')
-        : '<p class="small muted">Aún no hay tareas completadas con proyecto este mes.</p>'}
+        : '<p class="small muted">Aún no hay tareas completadas con etiqueta este mes.</p>'}
       <div class="card-head" style="margin-top:16px"><h3>Estimado vs real</h3></div>
       <p class="small muted" style="margin:0">${factor == null ? 'Usa pomodoros en tus tareas para comparar el tiempo real con lo estimado.'
         : factor > 1.05 ? `Tus tareas te toman en promedio <b>${factor.toFixed(1).replace('.', ',')}×</b> lo que estimas. Conviene estimar un poco más.`
@@ -856,10 +858,10 @@
   // ---------- Ajustes y respaldo ----------
   const dlg = $('#settings');
   function renderProjectSettings() {
-    $('#set-projects').innerHTML = state.projects.map((p) => `<li><i style="background:${p.color}"></i><span>${esc(p.name)}</span><button type="button" class="del" data-pid="${p.id}" aria-label="Borrar proyecto">×</button></li>`).join('');
+    $('#set-projects').innerHTML = state.projects.map((p) => `<li><i style="background:${p.color}"></i><span>${esc(p.name)}</span><button type="button" class="del" data-pid="${p.id}" aria-label="Borrar etiqueta">×</button></li>`).join('');
     $$('#set-projects .del').forEach((b) => b.onclick = () => {
       const p = projectOf(b.dataset.pid);
-      if (!confirm(`¿Borrar el proyecto "${p.name}"? Sus tareas quedan sin proyecto.`)) return;
+      if (!confirm(`¿Borrar la etiqueta "${p.name}"? Sus tareas quedan sin etiqueta.`)) return;
       state.projects = state.projects.filter((x) => x !== p);
       state.tasks.forEach((t) => { if (t.project === p.id) t.project = null; });
       if (state.lastProject === p.id) state.lastProject = null;
@@ -909,6 +911,147 @@
     e.target.value = '';
   });
 
+
+  // ---------- Bienvenida y perfil ----------
+  const OCCUPATIONS = {
+    estudiante: { label: 'Estudiante', ic: '🎓', tags: ['Ramos', 'Estudio', 'Trabajos', 'Personal'] },
+    oficina: { label: 'Trabajo de oficina', ic: '💼', tags: ['Reuniones', 'Proyectos', 'Correos', 'Personal'] },
+    docencia: { label: 'Docencia', ic: '🍎', tags: ['Clases', 'Preparación', 'Corrección', 'Personal'] },
+    investigacion: { label: 'Investigación', ic: '🔬', tags: ['Investigación', 'Escritura', 'Lectura', 'Personal'] },
+    independiente: { label: 'Independiente', ic: '🧰', tags: ['Clientes', 'Proyectos', 'Administración', 'Personal'] },
+    salud: { label: 'Salud', ic: '🩺', tags: ['Turnos', 'Pacientes', 'Formación', 'Personal'] },
+    otro: { label: 'Otro', ic: '✳︎', tags: ['Trabajo', 'Hogar', 'Personal'] },
+  };
+  const SUGGESTED_HABITS = [
+    { name: 'Tomar agua al despertar', group: 'morning' },
+    { name: 'Leer 20 minutos', group: 'evening' },
+    { name: 'Hacer ejercicio', group: 'afternoon' },
+    { name: 'Meditar 5 minutos', group: 'morning' },
+    { name: 'Desconectarse antes de dormir', group: 'evening' },
+  ];
+  const DAY_LETTERS = [[1, 'L'], [2, 'M'], [3, 'X'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']];
+  let ob = null; // borrador del asistente
+
+  function openOnboarding(editing = false) {
+    const st = state.settings;
+    ob = {
+      editing, step: 0,
+      name: state.profile.name, occupation: state.profile.occupation,
+      tags: state.projects.map((p) => p.name),
+      workStart: st.workStart, workEnd: st.workEnd, workDays: [...st.workDays],
+      waterGoal: st.waterGoal, focusMin: st.focusMin, breakMin: st.breakMin,
+      habits: new Set(),
+    };
+    $('#onboard').classList.add('on');
+    document.body.classList.add('noscroll');
+    renderOnboarding();
+  }
+  function closeOnboarding() { $('#onboard').classList.remove('on'); document.body.classList.remove('noscroll'); }
+
+  const STEPS = ['welcome', 'occupation', 'tags', 'schedule', 'goals', 'done'];
+  function renderOnboarding() {
+    const el = $('#onboard .ob-card');
+    const step = STEPS[ob.step];
+    let body = '';
+    if (step === 'welcome') body = `
+      <img src="icons/icon-192.png" class="ob-logo" alt="">
+      <h2>${ob.editing ? 'Tu perfil' : 'Bienvenido a Día'}</h2>
+      <p class="ob-sub">${ob.editing ? 'Ajusta la app a cómo trabajas.' : 'Organiza tus tareas, tu foco y tu salud en un solo lugar. Te haré unas preguntas rápidas para adaptarla a ti.'}</p>
+      <label class="ob-label">¿Cómo te llamas?</label>
+      <input id="ob-name" class="ob-input" placeholder="Tu nombre" maxlength="30" value="${esc(ob.name)}" autocomplete="given-name">`;
+    if (step === 'occupation') body = `
+      <h2>¿A qué te dedicas?</h2>
+      <p class="ob-sub">Así te sugiero etiquetas para clasificar tus tareas.</p>
+      <div class="ob-grid">${Object.entries(OCCUPATIONS).map(([k, o]) => `<button type="button" class="ob-opt ${ob.occupation === k ? 'on' : ''}" data-o="${k}"><span>${o.ic}</span>${o.label}</button>`).join('')}</div>`;
+    if (step === 'tags') body = `
+      <h2>Tus etiquetas</h2>
+      <p class="ob-sub">Sirven para agrupar tareas y ver en el resumen cuánto tiempo le dedicas a cada área. Edítalas a tu gusto.</p>
+      <div class="ob-tags">${ob.tags.map((t, i) => `<span class="ob-tag"><i style="background:${PROJECT_COLORS[i % PROJECT_COLORS.length]}"></i>${esc(t)}<button type="button" data-i="${i}" aria-label="Quitar">×</button></span>`).join('') || '<p class="ob-sub">Sin etiquetas. Puedes usar la app sin ellas.</p>'}</div>
+      <div class="ob-add"><input id="ob-tag" class="ob-input" placeholder="Nueva etiqueta…" maxlength="24"><button type="button" id="ob-tag-add">+</button></div>`;
+    if (step === 'schedule') body = `
+      <h2>Tu horario de trabajo</h2>
+      <p class="ob-sub">Lo uso para calcular a qué hora terminarías tus tareas y para registrar tus horas de jornada.</p>
+      <label class="ob-label">Días de trabajo</label>
+      <div class="ob-days">${DAY_LETTERS.map(([d, l]) => `<button type="button" class="ob-day ${ob.workDays.includes(d) ? 'on' : ''}" data-d="${d}">${l}</button>`).join('')}</div>
+      <div class="ob-row"><label class="ob-label">Inicio<input type="time" id="ob-start" class="ob-input" value="${ob.workStart}"></label>
+      <label class="ob-label">Término<input type="time" id="ob-end" class="ob-input" value="${ob.workEnd}"></label></div>`;
+    if (step === 'goals') body = `
+      <h2>Metas diarias</h2>
+      <div class="ob-goal"><span>Vasos de agua</span><div class="stepper"><button type="button" data-s="water" data-v="-1">−</button><b>${ob.waterGoal}</b><button type="button" data-s="water" data-v="1">+</button></div></div>
+      <div class="ob-goal"><span>Pomodoro</span><div class="ob-seg">${[[25, 5], [45, 10], [50, 10]].map(([f, b]) => `<button type="button" class="${ob.focusMin === f ? 'on' : ''}" data-f="${f}" data-b="${b}">${f}/${b}</button>`).join('')}</div></div>
+      ${ob.editing ? '' : `<label class="ob-label" style="margin-top:18px">Hábitos para empezar <span class="muted">(opcional)</span></label>
+      <div class="ob-habits">${SUGGESTED_HABITS.map((h, i) => `<button type="button" class="ob-habit ${ob.habits.has(i) ? 'on' : ''}" data-h="${i}"><span class="box">${ob.habits.has(i) ? '✓' : ''}</span>${h.name}</button>`).join('')}</div>`}`;
+    if (step === 'done') body = `
+      <div class="ob-big">✓</div>
+      <h2>${ob.editing ? 'Cambios listos' : `¡Todo listo${ob.name ? ', ' + esc(ob.name) : ''}!`}</h2>
+      <p class="ob-sub">${ob.tags.length} etiquetas · ${ob.workDays.length} días de trabajo, ${ob.workStart}–${ob.workEnd} · ${ob.waterGoal} vasos de agua.</p>
+      ${ob.editing ? '' : '<p class="ob-sub small">Consejo: mantén presionada una tarea para cambiar su prioridad y deslízala a la izquierda para borrarla.</p>'}
+      <p class="ob-sub small">Próximamente: crea tu cuenta y recibe un informe semanal en tu correo.</p>`;
+    const last = ob.step === STEPS.length - 1;
+    el.innerHTML = `
+      <div class="ob-top">${ob.step > 0 ? '<button type="button" class="ob-back" id="ob-back">‹ Atrás</button>' : '<span></span>'}
+        <div class="ob-dots">${STEPS.map((_, i) => `<i class="${i === ob.step ? 'on' : i < ob.step ? 'past' : ''}"></i>`).join('')}</div>
+        ${ob.editing && !last ? '<button type="button" class="ob-back" id="ob-close">Cerrar</button>' : '<span></span>'}</div>
+      <div class="ob-body">${body}</div>
+      <button type="button" class="btn ob-next" id="ob-next">${last ? (ob.editing ? 'Guardar' : 'Empezar') : step === 'welcome' && !ob.editing ? 'Comenzar' : 'Siguiente'}</button>`;
+    // eventos
+    const back = $('#ob-back', el); if (back) back.onclick = () => { readStep(); ob.step--; renderOnboarding(); };
+    const cl = $('#ob-close', el); if (cl) cl.onclick = closeOnboarding;
+    $('#ob-next', el).onclick = () => { if (!readStep(true)) return; if (last) finishOnboarding(); else { ob.step++; renderOnboarding(); } };
+    $$('.ob-opt', el).forEach((b) => b.onclick = () => {
+      const changed = ob.occupation !== b.dataset.o;
+      ob.occupation = b.dataset.o;
+      // al elegir ocupación por primera vez (o cambiarla sin etiquetas propias), sugerir etiquetas
+      if (changed && (!ob.editing || !ob.tags.length)) {
+        const used = state.projects.filter((p) => state.tasks.some((t) => t.project === p.id)).map((p) => p.name);
+        ob.tags = [...new Set([...OCCUPATIONS[ob.occupation].tags, ...used])];
+      }
+      renderOnboarding();
+    });
+    $$('.ob-tag button', el).forEach((b) => b.onclick = () => { ob.tags.splice(Number(b.dataset.i), 1); renderOnboarding(); });
+    const addTag = () => { const v = $('#ob-tag').value.trim(); if (v && !ob.tags.includes(v)) ob.tags.push(v); renderOnboarding(); setTimeout(() => $('#ob-tag') && $('#ob-tag').focus(), 0); };
+    const ta = $('#ob-tag-add', el); if (ta) { ta.onclick = addTag; $('#ob-tag').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } }; }
+    $$('.ob-day', el).forEach((b) => b.onclick = () => { readStep(); const d = Number(b.dataset.d); ob.workDays = ob.workDays.includes(d) ? ob.workDays.filter((x) => x !== d) : [...ob.workDays, d]; renderOnboarding(); });
+    $$('[data-s=water]', el).forEach((b) => b.onclick = () => { ob.waterGoal = Math.min(20, Math.max(1, ob.waterGoal + Number(b.dataset.v))); renderOnboarding(); });
+    $$('.ob-seg button', el).forEach((b) => b.onclick = () => { ob.focusMin = Number(b.dataset.f); ob.breakMin = Number(b.dataset.b); renderOnboarding(); });
+    $$('.ob-habit', el).forEach((b) => b.onclick = () => { const i = Number(b.dataset.h); if (ob.habits.has(i)) ob.habits.delete(i); else ob.habits.add(i); renderOnboarding(); });
+    const nameInput = $('#ob-name', el);
+    if (nameInput) nameInput.onkeydown = (e) => { if (e.key === 'Enter') $('#ob-next', el).click(); };
+  }
+  // Lee los campos del paso actual; con validate=true avisa si falta algo
+  function readStep(validate = false) {
+    const step = STEPS[ob.step];
+    if (step === 'welcome') ob.name = ($('#ob-name').value || '').trim();
+    if (step === 'occupation' && validate && !ob.occupation) { toast('Elige una opción para continuar'); return false; }
+    if (step === 'schedule') {
+      const a = $('#ob-start').value, b = $('#ob-end').value;
+      if (/^\d\d:\d\d$/.test(a)) ob.workStart = a;
+      if (/^\d\d:\d\d$/.test(b)) ob.workEnd = b;
+      if (validate && !ob.workDays.length) { toast('Elige al menos un día'); return false; }
+    }
+    return true;
+  }
+  function finishOnboarding() {
+    // etiquetas: conservar las existentes por nombre (y sus tareas), crear las nuevas, quitar las eliminadas
+    const kept = [];
+    ob.tags.forEach((name, i) => {
+      const prev = state.projects.find((p) => p.name.toLowerCase() === name.toLowerCase());
+      kept.push(prev || { id: 'p-' + uid(), name, color: PROJECT_COLORS[i % PROJECT_COLORS.length] });
+    });
+    const keptIds = new Set(kept.map((p) => p.id));
+    state.tasks.forEach((t) => { if (t.project && !keptIds.has(t.project)) t.project = null; });
+    state.recurring.forEach((r) => { if (r.project && !keptIds.has(r.project)) r.project = null; });
+    if (state.lastProject && !keptIds.has(state.lastProject)) state.lastProject = null;
+    state.filter = 'all';
+    state.projects = kept;
+    state.profile = { name: ob.name, occupation: ob.occupation, onboarded: true };
+    Object.assign(state.settings, { workStart: ob.workStart, workEnd: ob.workEnd, workDays: ob.workDays.sort(), waterGoal: ob.waterGoal, focusMin: ob.focusMin, breakMin: ob.breakMin });
+    ob.habits.forEach((i) => { const h = SUGGESTED_HABITS[i]; if (!state.habits.some((x) => x.name === h.name)) state.habits.push({ id: uid(), name: h.name, group: h.group, done: {} }); });
+    if (!timer().running) state.timer = null;
+    save(); closeOnboarding(); renderAll();
+    toast(ob.editing ? 'Perfil actualizado' : `¡Bienvenido${ob.name ? ', ' + ob.name : ''}! Agrega tu primera tarea`);
+  }
+
   // ---------- Inicio ----------
   function renderAll() {
     renderCal(); renderTasks(); renderHabits(); renderFocus(); renderHealth();
@@ -918,6 +1061,7 @@
   ensureRecurring([dayKey()]);
   renderAll();
   showTab('tasks');
+  if (!state.profile.onboarded) openOnboarding(false);
 
   let lastDay = dayKey();
   document.addEventListener('visibilitychange', () => {
