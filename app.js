@@ -372,6 +372,11 @@
     void totalEst;
     $('#day-end').textContent = endTxt;
     $('#day-end').classList.toggle('warn', endTxt.includes('sobre'));
+    // Pasar pendientes a mañana (al terminar la jornada o después del horario)
+    const wd = state.workdays[today];
+    const showCarry = selected === today && pend.length && ((wd && wd.end) || new Date() >= atTime(today, state.settings.workEnd));
+    $('#carry').style.display = showCarry ? 'block' : 'none';
+    if (showCarry) $('#carry').textContent = `Pasar ${pend.length} pendiente${pend.length > 1 ? 's' : ''} a mañana →`;
     $('#drag-hint').style.display = list.length && !state.hintSeen ? 'block' : 'none';
     $('#sched-note').style.display = state.schedule && !inbox && pend.length ? 'block' : 'none';
 
@@ -482,6 +487,16 @@
       if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
     }, 0);
   }
+  $('#carry').addEventListener('click', () => {
+    const today = dayKey(), tomorrow = dayKey(addDays(new Date(), 1));
+    const snap = snapshot();
+    const moving = dayTasks().filter((t) => !t.done).sort((a, b) => a.order - b.order);
+    let base = state.tasks.filter((t) => t.date === tomorrow).reduce((m, t) => Math.max(m, t.order), -1);
+    moving.forEach((t) => { t.date = tomorrow; t.order = ++base; });
+    void today;
+    save(); renderTasks(); renderCal();
+    toast(`${moving.length} tarea${moving.length > 1 ? 's' : ''} para mañana. ¡Buen descanso!`, snap);
+  });
   function toggleOpen(id, li) { if (openTasks.has(id)) openTasks.delete(id); else openTasks.add(id); li.classList.toggle('open'); }
   function toggleTask(t) {
     const snap = snapshot();
@@ -593,6 +608,42 @@
   // ---------- Hábitos ----------
   const GROUPS = { morning: 'Mañana', afternoon: 'Tarde', evening: 'Noche' };
   const GROUP_IC = { morning: '☀︎', afternoon: '◐', evening: '☾' };
+  const DAY_SHORT = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+  // Frecuencia: {type:'daily'} | {type:'days', days:[1..5]} | {type:'weekly', times:3}; meta: target (y unidad)
+  const freqOf = (h) => h.freq || { type: 'daily' };
+  const habitTarget = (h) => h.target || 1;
+  const habitVal = (h, k) => (typeof h.done[k] === 'number' ? h.done[k] : h.done[k] ? habitTarget(h) : 0);
+  const habitDone = (h, k) => habitVal(h, k) >= habitTarget(h);
+  const scheduledOn = (h, k) => { const f = freqOf(h); return f.type !== 'days' || f.days.includes(parseKey(k).getDay()); };
+  const weekKeys = (k) => { const m = mondayOf(parseKey(k)); return Array.from({ length: 7 }, (_, i) => dayKey(addDays(m, i))); };
+  const weekCount = (h, k) => weekKeys(k).filter((x) => habitDone(h, x)).length;
+  function freqLabel(h) {
+    const f = freqOf(h);
+    if (f.type === 'days') return [1, 2, 3, 4, 5, 6, 0].filter((d) => f.days.includes(d)).map((d) => DAY_SHORT[d]).join(' ');
+    if (f.type === 'weekly') return `${f.times} veces por semana`;
+    return 'Cada día';
+  }
+  // Racha: días programados seguidos (o semanas seguidas si es "N veces por semana")
+  function streak(h) {
+    const f = freqOf(h); let n = 0;
+    if (f.type === 'weekly') {
+      let d = new Date();
+      if (weekCount(h, dayKey(d)) < f.times) d = addDays(mondayOf(d), -1);
+      while (weekCount(h, dayKey(d)) >= f.times && n < 200) { n++; d = addDays(mondayOf(d), -1); }
+      return n;
+    }
+    let d = new Date();
+    if (!habitDone(h, dayKey(d))) d = addDays(d, -1);
+    for (let i = 0; i < 400; i++, d = addDays(d, -1)) {
+      const k = dayKey(d);
+      if (!scheduledOn(h, k)) continue;
+      if (!habitDone(h, k)) break;
+      n++;
+    }
+    return n;
+  }
+  const streakLabel = (h) => { const s = streak(h); return freqOf(h).type === 'weekly' ? `${s} sem` : `${s}`; };
+
   const hf = $('#habit-form');
   const showHOpts = () => hf.classList.toggle('typing', document.activeElement === $('#habit-input') || $('#habit-input').value.trim() !== '');
   $('#habit-input').addEventListener('focus', showHOpts);
@@ -602,16 +653,10 @@
     e.preventDefault();
     const v = $('#habit-input').value.trim();
     if (!v) return;
-    state.habits.push({ id: uid(), name: v, group: $('#habit-group').value, done: {} });
+    state.habits.push({ id: uid(), name: v, group: $('#habit-group').value, done: {}, freq: { type: 'daily' }, target: 1, unit: '' });
     $('#habit-input').value = '';
     save(); renderHabits();
   });
-  function streak(h) {
-    let n = 0; let d = new Date();
-    if (!h.done[dayKey(d)]) d = addDays(d, -1);
-    while (h.done[dayKey(d)]) { n++; d = addDays(d, -1); }
-    return n;
-  }
   let habitDay = dayKey();
   $('#hday-prev').addEventListener('click', () => { habitDay = dayKey(addDays(parseKey(habitDay), -1)); renderHabits(); });
   $('#hday-next').addEventListener('click', () => { if (habitDay < dayKey()) { habitDay = dayKey(addDays(parseKey(habitDay), 1)); renderHabits(); } });
@@ -623,8 +668,9 @@
     const rel = sel === today ? 'Hoy' : sel === dayKey(addDays(new Date(), -1)) ? 'Ayer' : '';
     $('#habit-day').textContent = (rel ? rel + ', ' : '') + parseKey(sel).toLocaleDateString('es-CL', { weekday: rel ? undefined : 'long', day: 'numeric', month: 'long' });
     $('#hday-next').disabled = sel >= today;
-    const doneCount = state.habits.filter((h) => h.done[sel]).length;
-    $('#habit-count').textContent = state.habits.length ? `${doneCount} de ${state.habits.length} cumplidos` : 'Se reinician cada día y llevan tu racha';
+    const due = state.habits.filter((h) => scheduledOn(h, sel));
+    const doneCount = due.filter((h) => habitDone(h, sel)).length;
+    $('#habit-count').textContent = state.habits.length ? `${doneCount} de ${due.length} cumplidos` : 'Se reinician cada día y llevan tu racha';
     $('#habit-hint').style.display = state.habits.length && !state.habitHintSeen ? 'block' : 'none';
     if (!state.habits.length) { wrap.innerHTML = ''; return; }
     wrap.innerHTML = '';
@@ -633,22 +679,36 @@
       if (!hs.length) return;
       const box = document.createElement('div');
       box.className = 'hgroup';
-      box.innerHTML = `<div class="hgroup-head">${GROUP_IC[g]} ${GROUPS[g]}<span>${hs.filter((h) => h.done[sel]).length}/${hs.length}</span></div>`;
+      const gDue = hs.filter((h) => scheduledOn(h, sel));
+      box.innerHTML = `<div class="hgroup-head">${GROUP_IC[g]} ${GROUPS[g]}<span>${gDue.filter((h) => habitDone(h, sel)).length}/${gDue.length}</span></div>`;
       hs.forEach((h) => {
-        const on = !!h.done[sel];
+        const target = habitTarget(h), val = habitVal(h, sel), on = val >= target;
+        const f = freqOf(h), off = !scheduledOn(h, sel);
         const days = Array.from({ length: 14 }, (_, i) => dayKey(addDays(parseKey(sel), i - 13)));
+        const meta = off ? 'No toca hoy'
+          : f.type === 'weekly' ? `${weekCount(h, sel)}/${f.times} esta semana · racha ${streakLabel(h)}`
+          : `${freqLabel(h)} · racha ${streakLabel(h)}`;
         const row = document.createElement('div');
-        row.className = 'habit';
+        row.className = 'habit' + (off ? ' off' : '');
         row.innerHTML = `
           <div class="habit-ic">${esc(h.name.trim()[0] || '•').toUpperCase()}</div>
           <div class="habit-body">
-            <div class="habit-name">${esc(h.name)}</div>
-            <div class="habit-meta">Cada día · racha ${streak(h)}</div>
-            <div class="dots">${days.map((k) => `<i class="${h.done[k] ? 'on' : ''} ${k === sel ? 'today' : ''}"></i>`).join('')}</div>
+            <div class="habit-name">${esc(h.name)}${target > 1 ? ` <span class="habit-goal">${target}${h.unit ? ' ' + esc(h.unit) : ''}</span>` : ''}${h.remind ? ` <span class="habit-goal">⏰ ${h.remind}</span>` : ''}</div>
+            <div class="habit-meta">${meta}</div>
+            <div class="dots">${days.map((k) => `<i class="${habitDone(h, k) ? 'on' : habitVal(h, k) ? 'part' : ''} ${scheduledOn(h, k) ? '' : 'off'} ${k === sel ? 'today' : ''}"></i>`).join('')}</div>
           </div>
-          <button class="check hcheck ${on ? 'on' : ''}" aria-label="Marcar hábito">${CHECK_SVG}</button>`;
+          ${target > 1
+            ? `<button class="check hcheck count ${on ? 'on' : val ? 'part' : ''}" aria-label="Sumar 1" style="--p:${Math.min(1, val / target)}"><span>${on ? CHECK_SVG : `${val}/${target}`}</span></button>`
+            : `<button class="check hcheck ${on ? 'on' : ''}" aria-label="Marcar hábito">${CHECK_SVG}</button>`}`;
         $('.hcheck', row).onclick = () => {
-          if (on) delete h.done[sel]; else { h.done[sel] = true; const st = streak(h); toast(st > 1 && sel === today ? `🔥 Racha de ${st} días` : praise()); }
+          if (target > 1) {
+            if (on) { delete h.done[sel]; }
+            else {
+              h.done[sel] = val + 1;
+              if (val + 1 >= target) { const st = streak(h); toast(st > 1 && sel === today ? `🔥 Racha de ${streakLabel(h)}` : praise()); }
+            }
+          } else if (on) delete h.done[sel];
+          else { h.done[sel] = true; const st = streak(h); toast(st > 1 && sel === today ? `🔥 Racha de ${streakLabel(h)}${f.type === 'weekly' ? '' : ' días'}` : praise()); }
           save(); renderHabits();
         };
         onLongPress(row, () => openHabitEdit(h), '.hcheck');
@@ -674,16 +734,35 @@
     el.addEventListener('mouseup', cancel); el.addEventListener('mouseleave', cancel);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+
+  // Edición del hábito
   const heDlg = $('#habit-edit');
-  let editingHabit = null, heGroup = 'morning';
+  let editingHabit = null, he = null;
+  function renderHabitEdit() {
+    $$('#he-groups button[data-g]').forEach((b) => b.classList.toggle('on', b.dataset.g === he.group));
+    $$('#he-freq button').forEach((b) => b.classList.toggle('on', b.dataset.f === he.freq.type));
+    $('#he-days').style.display = he.freq.type === 'days' ? 'grid' : 'none';
+    $('#he-times').style.display = he.freq.type === 'weekly' ? 'flex' : 'none';
+    $('#he-days').innerHTML = [1, 2, 3, 4, 5, 6, 0].map((d) => `<button type="button" class="ob-day ${he.freq.days.includes(d) ? 'on' : ''}" data-d="${d}">${DAY_SHORT[d]}</button>`).join('');
+    $$('#he-days button').forEach((b) => b.onclick = () => { const d = Number(b.dataset.d); he.freq.days = he.freq.days.includes(d) ? he.freq.days.filter((x) => x !== d) : [...he.freq.days, d]; renderHabitEdit(); });
+    $('#he-times-n').textContent = he.freq.times;
+    $('#he-target-n').textContent = he.target;
+  }
   function openHabitEdit(h) {
-    editingHabit = h; heGroup = h.group;
+    editingHabit = h;
+    const f = freqOf(h);
+    he = { group: h.group, freq: { type: f.type, days: f.days ? [...f.days] : [1, 2, 3, 4, 5], times: f.times || 3 }, target: habitTarget(h) };
     $('#he-name').value = h.name;
-    $$('#he-groups button').forEach((b) => b.classList.toggle('on', b.dataset.g === heGroup));
+    $('#he-unit').value = h.unit || '';
+    $('#he-time').value = h.remind || '';
+    renderHabitEdit();
     state.habitHintSeen = true; save();
     heDlg.showModal();
   }
-  $$('#he-groups button').forEach((b) => b.onclick = () => { heGroup = b.dataset.g; $$('#he-groups button').forEach((x) => x.classList.toggle('on', x === b)); });
+  $$('#he-groups button[data-g]').forEach((b) => b.onclick = () => { he.group = b.dataset.g; renderHabitEdit(); });
+  $$('#he-freq button').forEach((b) => b.onclick = () => { he.freq.type = b.dataset.f; renderHabitEdit(); });
+  $$('#he-times button').forEach((b) => b.onclick = () => { he.freq.times = Math.min(7, Math.max(1, he.freq.times + Number(b.dataset.t))); renderHabitEdit(); });
+  $$('.he-target button').forEach((b) => b.onclick = () => { he.target = Math.min(100, Math.max(1, he.target + Number(b.dataset.q))); renderHabitEdit(); });
   $('#he-delete').onclick = () => {
     const h = editingHabit; if (!h) return;
     const snap = snapshot();
@@ -691,15 +770,65 @@
     save(); heDlg.close('deleted'); renderHabits();
     toast('Hábito borrado', snap);
   };
+  $('#he-ics').onclick = () => {
+    const time = $('#he-time').value;
+    if (!/^\d\d:\d\d$/.test(time)) { toast('Elige primero la hora del recordatorio'); return; }
+    downloadHabitICS({ name: $('#he-name').value.trim() || editingHabit.name, freq: he.freq }, time);
+  };
   heDlg.addEventListener('close', () => {
     if (heDlg.returnValue === 'save' && editingHabit) {
-      const v = $('#he-name').value.trim();
-      if (v) editingHabit.name = v;
-      editingHabit.group = heGroup;
+      const h = editingHabit;
+      const v = $('#he-name').value.trim(); if (v) h.name = v;
+      h.group = he.group;
+      if (he.freq.type === 'days' && !he.freq.days.length) he.freq.type = 'daily';
+      h.freq = he.freq.type === 'days' ? { type: 'days', days: he.freq.days.sort() } : he.freq.type === 'weekly' ? { type: 'weekly', times: he.freq.times } : { type: 'daily' };
+      h.target = he.target; h.unit = $('#he-unit').value.trim();
+      h.remind = /^\d\d:\d\d$/.test($('#he-time').value) ? $('#he-time').value : '';
+      if (h.remind && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
       save(); renderHabits(); toast('Hábito actualizado');
     }
     editingHabit = null;
   });
+
+  // ---------- Recordatorios ----------
+  // Evento repetitivo para el calendario del iPhone (.ics con alarma), confiable aunque la app esté cerrada
+  function downloadHabitICS(h, time) {
+    const [hh, mm] = time.split(':');
+    const start = new Date(); start.setHours(Number(hh), Number(mm), 0, 0);
+    const f = h.freq;
+    const BY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    const rrule = f.type === 'days' && f.days.length ? `RRULE:FREQ=WEEKLY;BYDAY=${f.days.map((d) => BY[d]).join(',')}` : 'RRULE:FREQ=DAILY';
+    const stamp = (d) => `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}T${z(d.getHours())}${z(d.getMinutes())}00`;
+    const end = new Date(start.getTime() + 10 * 60000);
+    const icsText = (s) => s.replace(/[\\;,]/g, (c) => '\\' + c);
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Delta Tasks//ES', 'BEGIN:VEVENT',
+      `UID:${uid()}@delta-tasks`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, rrule,
+      `SUMMARY:${icsText('Hábito: ' + h.name)}`, 'DESCRIPTION:Recordatorio de Delta Tasks',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(h.name)}`, 'TRIGGER:PT0M', 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    a.download = `recordatorio-${h.name.toLowerCase().replace(/[^a-z0-9áéíóúñ]+/gi, '-').slice(0, 30)}.ics`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Abre el archivo y toca "Añadir" para guardarlo en tu calendario');
+  }
+  // Aviso dentro de la app cuando está abierta a la hora del recordatorio
+  function checkReminders() {
+    const now = new Date(), k = dayKey(now), hm = `${z(now.getHours())}:${z(now.getMinutes())}`;
+    state.reminded ||= {};
+    state.habits.forEach((h) => {
+      if (!h.remind || h.remind > hm || !scheduledOn(h, k) || habitDone(h, k)) return;
+      const key = `${h.id}:${k}`; if (state.reminded[key]) return;
+      const late = (now - atTime(k, h.remind)) / 60000; if (late > 90) return;
+      state.reminded[key] = true; save();
+      toast(`⏰ ${h.name}`);
+      try { if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then((r) => r.showNotification('Delta Tasks', { body: `Recordatorio: ${h.name}`, icon: 'icons/icon-192.png', tag: key })); } catch (e) {}
+    });
+    Object.keys(state.reminded).forEach((key) => { if (!key.endsWith(k)) delete state.reminded[key]; });
+  }
+  setInterval(checkReminders, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkReminders(); });
 
   // ---------- Pomodoro ----------
   const RING = 2 * Math.PI * 52;
@@ -984,7 +1113,7 @@
   function dayScore(k) {
     const ts = tasksOn(k), hs = state.habits, parts = [];
     if (ts.length) parts.push(ts.filter((t) => t.done).length / ts.length);
-    if (hs.length) parts.push(hs.filter((h) => h.done[k]).length / hs.length);
+    const dueH = hs.filter((h) => scheduledOn(h, k)); if (dueH.length) parts.push(dueH.filter((h) => habitDone(h, k)).length / dueH.length);
     const f = state.focus[k] || 0;
     if (f) parts.push(Math.min(1, f / 100));
     if (!parts.length) return { level: 0, any: false };
@@ -1008,6 +1137,7 @@
       const w = state.workdays[k]; if (w) workMin += ((w.end || (k === today ? Date.now() : w.start)) - w.start) / 60000;
     }
     renderHabitCalendars(first, monthKeys);
+    renderWeekCard(); renderTrends();
     $('#month-stats').innerHTML = `
       <div class="stat"><b>${tasksDone}</b><span>tareas hechas</span></div>
       <div class="stat"><b>${fmtMin(focusMin)}</b><span>de foco</span></div>
@@ -1032,11 +1162,69 @@
         : 'Tus estimaciones son muy precisas. ¡Bien!'}</p>`;
     renderDayDetail(sumSelected);
   }
+  // ---------- Resumen semanal y tendencias ----------
+  function weekStats(monday) {
+    const today = dayKey();
+    const keys = Array.from({ length: 7 }, (_, i) => dayKey(addDays(monday, i))).filter((k) => k <= today);
+    let focus = 0, work = 0, tasks = 0, due = 0, hdone = 0;
+    keys.forEach((k) => {
+      focus += state.focus[k] || 0;
+      const w = state.workdays[k]; if (w) work += ((w.end || (k === today ? Date.now() : w.start)) - w.start) / 60000;
+      tasks += tasksOn(k).filter((t) => t.done).length;
+      state.habits.forEach((h) => { if (freqOf(h).type !== 'weekly' && scheduledOn(h, k)) { due++; if (habitDone(h, k)) hdone++; } });
+    });
+    state.habits.forEach((h) => { const f = freqOf(h); if (f.type === 'weekly' && keys.length) { due += f.times; hdone += Math.min(f.times, keys.filter((k) => habitDone(h, k)).length); } });
+    return { keys, focus, work, tasks, habitPct: due ? Math.round((hdone / due) * 100) : null };
+  }
+  function renderWeekCard() {
+    const mon = mondayOf(new Date());
+    const cur = weekStats(mon), prev = weekStats(addDays(mon, -7));
+    const delta = (a, b, fmt) => {
+      if (!b && !a) return '';
+      if (!b) return '<span class="up">nuevo</span>';
+      const d = Math.round(((a - b) / b) * 100);
+      return d === 0 ? '<span class="eq">=</span>' : `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '↑' : '↓'} ${Math.abs(d)}%</span>`;
+    };
+    // mejor día y hábito más constante
+    let best = null;
+    cur.keys.forEach((k) => { const sc = dayScore(k); if (sc.any && (!best || sc.avg > best.avg)) best = { k, avg: sc.avg }; });
+    const habitRank = state.habits.map((h) => ({ h, n: cur.keys.filter((k) => habitDone(h, k)).length })).sort((a, b) => b.n - a.n)[0];
+    $('#week-card').innerHTML = `
+      <div class="card-head"><h3>Esta semana</h3><span class="muted small">vs. semana pasada</span></div>
+      <div class="wk-grid">
+        <div><b>${fmtMin(cur.focus)}</b><span>foco ${delta(cur.focus, prev.focus)}</span></div>
+        <div><b>${fmtMin(cur.work)}</b><span>jornada ${delta(cur.work, prev.work)}</span></div>
+        <div><b>${cur.tasks}</b><span>tareas ${delta(cur.tasks, prev.tasks)}</span></div>
+        <div><b>${cur.habitPct == null ? '—' : cur.habitPct + '%'}</b><span>hábitos ${cur.habitPct != null && prev.habitPct != null ? delta(cur.habitPct, prev.habitPct) : ''}</span></div>
+      </div>
+      <ul class="wk-notes">
+        ${best ? `<li>⭐ Mejor día: <b>${parseKey(best.k).toLocaleDateString('es-CL', { weekday: 'long' })}</b> (${Math.round(best.avg * 100)}%)</li>` : ''}
+        ${habitRank && habitRank.n ? `<li>🔥 Más constante: <b>${esc(habitRank.h.name)}</b> (${habitRank.n} de ${cur.keys.length} días)</li>` : ''}
+      </ul>`;
+  }
+  function renderTrends() {
+    const mon = mondayOf(new Date());
+    const weeks = Array.from({ length: 8 }, (_, i) => addDays(mon, (i - 7) * 7));
+    const data = weeks.map((m) => { const s = weekStats(m); return { m, f: s.focus / 60, w: s.work / 60 }; });
+    const max = Math.max(1, ...data.map((d) => Math.max(d.f, d.w)));
+    $('#trend-card').innerHTML = `
+      <div class="card-head"><h3>Últimas 8 semanas</h3><span class="tr-legend"><i class="f"></i>foco <i class="w"></i>jornada</span></div>
+      <div class="tr-chart">${data.map((d, i) => `
+        <div class="tr-col ${i === 7 ? 'now' : ''}" title="Foco ${d.f.toFixed(1)} h · Jornada ${d.w.toFixed(1)} h">
+          <div class="tr-bars"><i class="w" style="height:${(d.w / max) * 100}%"></i><i class="f" style="height:${(d.f / max) * 100}%"></i></div>
+          <span>${d.m.getDate()}/${d.m.getMonth() + 1}</span>
+        </div>`).join('')}</div>
+      <p class="small muted" style="margin:8px 0 0">Horas por semana. Máximo: ${max.toFixed(1)} h.</p>`;
+  }
+
   // Un calendario por hábito (y agua), deslizable hacia el lado
   let hcalIndex = 0;
   function habitCalendars() {
-    const list = state.habits.map((h, i) => ({ key: 'h:' + h.id, name: h.name, ic: GROUP_IC[h.group] || '•', color: i % 3, done: (k) => !!h.done[k] }));
+    const list = state.habits.map((h, i) => ({ key: 'h:' + h.id, name: h.name, ic: GROUP_IC[h.group] || '•', color: i % 3, done: (k) => habitDone(h, k), due: (k) => scheduledOn(h, k) }));
     list.push({ key: 'water', name: `Agua · ${state.settings.waterGoal} vasos`, ic: '💧', color: 1, done: (k) => (state.health[k]?.water || 0) >= state.settings.waterGoal });
+    list.push({ key: 'sleep', name: 'Dormir 7 h o más', ic: '☾', color: 2, done: (k) => (state.health[k]?.sleep || 0) >= 7 });
+    list.push({ key: 'mood', name: 'Buen ánimo', ic: '🙂', color: 0, done: (k) => (state.health[k]?.mood || 0) >= 4 });
+    list.push({ key: 'focus', name: 'Días con foco', ic: '◷', color: 1, done: (k) => (state.focus[k] || 0) > 0 });
     return list;
   }
   function renderHabitCalendars(first, monthKeys) {
@@ -1046,10 +1234,10 @@
     const track = $('#hcal-track');
     const prevScroll = track.scrollLeft;
     track.innerHTML = cals.map((c) => {
-      const past = monthKeys.filter((k) => k <= today);
+      const past = monthKeys.filter((k) => k <= today && (!c.due || c.due(k)));
       const count = past.filter((k) => c.done(k)).length;
       let run = 0, d = new Date(); if (!c.done(dayKey(d))) d = addDays(d, -1); while (c.done(dayKey(d)) && run < 1000) { run++; d = addDays(d, -1); }
-      const days = monthKeys.map((k, i) => `<button class="hd ${k > today ? 'future' : c.done(k) ? 'on c' + c.color : ''} ${k === today ? 'today' : ''} ${k === sumSelected ? 'sel' : ''}" data-k="${k}">${i + 1}</button>`).join('');
+      const days = monthKeys.map((k, i) => `<button class="hd ${k > today ? 'future' : c.done(k) ? 'on c' + c.color : c.due && !c.due(k) ? 'skip' : ''} ${k === today ? 'today' : ''} ${k === sumSelected ? 'sel' : ''}" data-k="${k}">${i + 1}</button>`).join('');
       return `<div class="hcal">
         <div class="hcal-head"><span class="hcal-ic">${c.ic}</span><b>${esc(c.name)}</b><span class="hcal-count">${count}/${past.length || 0} días${run > 1 ? ` · 🔥 ${run}` : ''}</span></div>
         <div class="heat-dow"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
@@ -1072,7 +1260,7 @@
       <div class="card-head"><h3>${longDate(k)}</h3><span class="chip ${sc.level >= 3 ? 'sea' : ''}">${sc.any ? Math.round(sc.avg * 100) + '%' : 'Sin datos'}</span></div>
       <div class="detail-grid">
         <div><b>${ts.filter((t) => t.done).length}/${ts.length}</b><span>tareas</span></div>
-        <div><b>${hs.filter((x) => x.done[k]).length}/${hs.length}</b><span>hábitos</span></div>
+        <div><b>${hs.filter((x) => scheduledOn(x, k) && habitDone(x, k)).length}/${hs.filter((x) => scheduledOn(x, k)).length}</b><span>hábitos</span></div>
         <div><b>${fmtMin(state.focus[k] || 0)}</b><span>de foco</span></div>
         <div><b>${h.water || 0} 💧 · ${h.sleep != null ? h.sleep + ' h' : '—'} · ${h.mood ? moodEmoji[h.mood] : '—'}</b><span>agua · sueño · ánimo</span></div>
       </div>
@@ -1091,8 +1279,9 @@
     const w = state.workdays[k];
     const workMin = w ? ((w.end || (k === today ? Date.now() : w.start)) - w.start) / 60000 : 0;
     const h = state.health[k] || {};
-    const habitsDone = state.habits.filter((x) => x.done[k]);
-    return { ts, done, pend, w, workMin, h, habitsDone, focus: state.focus[k] || 0,
+    const habitsDue = state.habits.filter((x) => scheduledOn(x, k));
+    const habitsDone = habitsDue.filter((x) => habitDone(x, k));
+    return { ts, done, pend, w, workMin, h, habitsDone, habitsDue, focus: state.focus[k] || 0,
       estDone: done.reduce((s, t) => s + t.est, 0), realDone: done.reduce((s, t) => s + (t.focusMin || 0), 0) };
   }
   function reportText(k) {
@@ -1105,7 +1294,7 @@
       `Tareas: ${r.done.length} de ${r.ts.length} completadas`, '',
       'Completadas:', ...(r.done.length ? r.done.map((t) => `  ✓ ${t.title}${proj(t)} — estimado ${fmtMin(t.est)}${t.focusMin ? `, real ${fmtMin(t.focusMin)}` : ''}`) : ['  —']), '',
       'Pendientes:', ...(r.pend.length ? r.pend.map((t) => `  ○ ${t.title}${proj(t)} — ${fmtMin(t.est)}`) : ['  —']), '',
-      `Hábitos: ${r.habitsDone.length} de ${state.habits.length}${r.habitsDone.length ? ' (' + r.habitsDone.map((x) => x.name).join(', ') + ')' : ''}`,
+      `Hábitos: ${r.habitsDone.length} de ${r.habitsDue.length}${r.habitsDone.length ? ' (' + r.habitsDone.map((x) => x.name).join(', ') + ')' : ''}`,
       `Salud: agua ${r.h.water || 0} vasos · sueño ${r.h.sleep != null ? r.h.sleep + ' h' : '—'} · ánimo ${r.h.mood ? moodNames[r.h.mood] : '—'}`,
     ];
     return lines.join('\n');
@@ -1129,7 +1318,7 @@
       </div>
       <div class="card">
         <div class="detail-grid" style="margin:0">
-          <div><b>${r.habitsDone.length}/${state.habits.length}</b><span>hábitos</span></div>
+          <div><b>${r.habitsDone.length}/${r.habitsDue.length}</b><span>hábitos</span></div>
           <div><b>${r.h.water || 0} 💧 · ${r.h.sleep != null ? r.h.sleep + ' h' : '—'} · ${r.h.mood ? moodEmoji[r.h.mood] : '—'}</b><span>agua · sueño · ánimo</span></div>
         </div>
       </div>

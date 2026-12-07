@@ -8,9 +8,9 @@ App web instalable (PWA) para iPhone, con tema oscuro y cuatro pestañas:
 
 - **Tasks**: calendario semanal o mensual; tareas por día con subtareas, etiquetas con color, tiempo estimado, hora estimada de término y vista por horario; prioridad arrastrando (mantener presionado) y borrar deslizando a la izquierda, con opción de deshacer; tareas recurrentes; bandeja sin fecha; jornada laboral (iniciar/terminar); botón "Hacer pomodoro para esta tarea" con comparación estimado vs real; mensajes de ánimo; 
 - **Focus**: foco de la semana arriba; pomodoro asociado a una tarea; mezclador de sonidos combinables con grabaciones reales (lluvia, tormenta, mar, río, viento, fogata, cafetería, biblioteca, teclado; ver CREDITS.md) y ruido marrón y música de YouTube (Lofi Girl, piano, video de estudio o tu propio link).
-- **Habits**: hábitos por momento del día con racha y registro de 14 días; mantén presionado un hábito para editarlo o borrarlo.
+- **Habits**: hábitos por momento del día; cada día, algunos días o N veces por semana; con meta y unidad (ej. 8 vasos, cada toque suma 1); racha y registro de 14 días; recordatorio (aviso en la app y evento repetitivo para el calendario del iPhone). Mantén presionado un hábito para editarlo.
 - **Health**: agua, sueño y ánimo, con gráficos de los últimos 7 días.
-- **Summary**: un calendario del mes por cada hábito y por la meta de agua (se desliza hacia el lado), con los días cumplidos pintados y la racha; debajo, tareas hechas, foco, jornada, tiempo por etiqueta y detalle de cada día.
+- **Summary**: resumen de la semana comparado con la anterior, tendencia de foco y jornada de las últimas 8 semanas, y un calendario del mes por cada hábito, la meta de agua, sueño de 7 h o más, buen ánimo y días con foco (se desliza hacia el lado), con los días cumplidos pintados y la racha; debajo, tareas hechas, foco, jornada, tiempo por etiqueta y detalle de cada día.
 
 El **Reporte del día** (en el menú lateral) resume jornada, foco, tareas, hábitos y salud, y se puede compartir o copiar. La primera vez, un asistente pregunta tu nombre, a qué te dedicas (y sugiere etiquetas), tu horario y días de trabajo, y tus metas; se puede editar después en **Perfil**. Desde el menú lateral (☰ o deslizando desde el borde izquierdo) se accede a todas las secciones y a los ajustes.
 

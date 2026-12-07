@@ -76,6 +76,7 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
       </div>
     </div>
     <p id="day-end" class="day-end"></p>
+    <button type="button" id="carry" class="carry"></button>
     <div id="workday" class="workday"></div>
 
     <form id="task-form" class="task-form">
@@ -191,6 +192,8 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
       <div id="hcal-track" class="hcal-track"></div>
       <div id="hcal-dots" class="hcal-dots"></div>
     </div>
+    <div class="card" id="week-card"></div>
+    <div class="card" id="trend-card"></div>
     <div class="stats" id="month-stats"></div>
     <div class="card" id="proj-summary"></div>
     <div class="card" id="day-detail"></div>
@@ -249,8 +252,8 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
   </form>
 </dialog>
 
-<dialog id="habit-edit">
-  <form method="dialog" class="settings">
+<dialog id="habit-edit" class="sheet">
+  <form method="dialog" class="settings he-form">
     <h2>Editar hábito</h2>
     <label class="ob-label" style="display:block">Nombre<input id="he-name" class="ob-input" maxlength="60"></label>
     <div>
@@ -260,6 +263,32 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
         <button type="button" data-g="afternoon">◐ Tarde</button>
         <button type="button" data-g="evening">☾ Noche</button>
       </div>
+    </div>
+    <div>
+      <span class="ob-label">Frecuencia</span>
+      <div class="ob-seg he-groups" id="he-freq">
+        <button type="button" data-f="daily">Cada día</button>
+        <button type="button" data-f="days">Algunos días</button>
+        <button type="button" data-f="weekly">Veces por semana</button>
+      </div>
+      <div class="ob-days he-days" id="he-days"></div>
+      <div class="ob-goal he-times" id="he-times"><span>Veces por semana</span><div class="stepper"><button type="button" data-t="-1">−</button><b id="he-times-n">3</b><button type="button" data-t="1">+</button></div></div>
+    </div>
+    <div>
+      <span class="ob-label">Meta cada vez</span>
+      <div class="he-target">
+        <div class="stepper"><button type="button" data-q="-1">−</button><b id="he-target-n">1</b><button type="button" data-q="1">+</button></div>
+        <input id="he-unit" class="ob-input" maxlength="16" placeholder="unidad (vasos, páginas, min)">
+      </div>
+      <p class="small muted he-note">Con meta 1 se marca con un toque; con más, cada toque suma 1.</p>
+    </div>
+    <div>
+      <span class="ob-label">Recordatorio</span>
+      <div class="he-reminder">
+        <input type="time" id="he-time" class="ob-input">
+        <button type="button" class="mini" id="he-ics">Añadir al calendario del iPhone</button>
+      </div>
+      <p class="small muted he-note">La app te avisa si está abierta; para un aviso seguro aunque esté cerrada, añádelo al calendario.</p>
     </div>
     <div class="he-actions">
       <div class="row"><button class="btn ghost" value="cancel">Cancelar</button><button class="btn" value="save">Guardar</button></div>
