@@ -411,6 +411,7 @@
           <div class="task-panel">
             ${real ? `<div class="evr"><div class="evr-bar"><i style="width:${Math.min(100, ratio * 100)}%" class="${ratio > 1 ? 'over' : ''}"></i></div>
               <span>Real ${fmtMin(real)} de ${fmtMin(t.est)} estimados${ratio > 1 ? ` · +${fmtMin(real - t.est)}` : ''}</span></div>` : ''}
+            <input class="title-edit" value="${esc(t.title)}" maxlength="120" aria-label="Nombre de la tarea" enterkeyhint="done">
             <ul class="subs">${t.subs.map((s) => `
               <li class="sub ${s.done ? 'done' : ''}" data-sid="${s.id}">
                 <button class="check ${s.done ? 'on' : ''}" aria-label="Completar subtarea">${CHECK_SVG}</button>
@@ -448,6 +449,16 @@
         t.subs.push({ id: uid(), title: v, done: false }); save(); renderTasks();
         setTimeout(() => { const f = $(`[data-id="${t.id}"] .sub-form input`); if (f) f.focus(); }, 0);
       };
+      const te = $('.title-edit', li);
+      te.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); te.blur(); } };
+      te.onchange = () => {
+        const v = te.value.trim();
+        if (!v) { te.value = t.title; return; }
+        if (v === t.title) return;
+        t.title = v;
+        const tp = state.recurring.find((r) => r.id === t.recurId); if (tp) tp.title = v;
+        save(); renderTasks(); toast('Nombre actualizado');
+      };
       const pb = $('.pomo-btn', li); if (pb) pb.onclick = () => startPomodoroFor(t);
       $('.proj-edit', li).onchange = (e) => { t.project = e.target.value || null; save(); renderTasks(); };
       $('.est-edit', li).onchange = (e) => { t.est = Number(e.target.value); save(); renderTasks(); };
@@ -462,6 +473,14 @@
       enableGestures(li, t);
       ul.appendChild(li);
     });
+  }
+  function editTask(t) {
+    openTasks.add(t.id);
+    setTimeout(() => {
+      renderTasks();
+      const inp = $(`[data-id="${t.id}"] .title-edit`);
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    }, 0);
   }
   function toggleOpen(id, li) { if (openTasks.has(id)) openTasks.delete(id); else openTasks.add(id); li.classList.toggle('open'); }
   function toggleTask(t) {
@@ -486,15 +505,17 @@
   function enableGestures(li, t) {
     const inner = $('.task-inner', li);
     const ul = $('#task-list');
-    let timer = null, mode = null, startY = 0, startX = 0, startTop = 0, dx = 0;
+    let timer = null, mode = null, startY = 0, startX = 0, startTop = 0, dx = 0, moved = false;
     const canDrag = !t.done;
+    const onHold = (y) => { if (canDrag) beginDrag(y); else { mode = 'press'; li.dataset.gesture = '1'; li.classList.add('pressing'); if (navigator.vibrate) navigator.vibrate(15); } };
     const beginDrag = (y) => {
-      mode = 'drag'; li.dataset.gesture = '1';
+      mode = 'drag'; li.dataset.gesture = '1'; moved = false;
       startY = y; startTop = li.offsetTop;
       li.classList.add('dragging');
       if (navigator.vibrate) navigator.vibrate(15);
     };
     const moveDrag = (y) => {
+      if (Math.abs(y - startY) > 6) moved = true;
       const off = () => `translateY(${(y - startY) - (li.offsetTop - startTop)}px) scale(1.02)`;
       li.style.transform = off();
       const r = li.getBoundingClientRect(); const mid = r.top + r.height / 2;
@@ -508,6 +529,7 @@
     };
     const endDrag = () => {
       li.classList.remove('dragging'); li.style.transform = '';
+      if (!moved) { editTask(t); return; }   // presión larga sin mover: editar
       $$('.task:not(.done)', ul).forEach((el, i) => { const x = state.tasks.find((y) => y.id === el.dataset.id); if (x) x.order = i; });
       state.hintSeen = true; save(); setTimeout(renderTasks, 0);
     };
@@ -530,6 +552,7 @@
       clearTimeout(timer);
       if (mode === 'drag') endDrag();
       else if (mode === 'swipe') endSwipe();
+      else if (mode === 'press') { li.classList.remove('pressing'); editTask(t); }
       mode = null;
       setTimeout(() => { delete li.dataset.gesture; }, 50);
     };
@@ -537,7 +560,7 @@
     li.addEventListener('touchstart', (e) => {
       if (isControl(e.target)) return;
       const p = e.touches[0]; startX = p.clientX; startY = p.clientY; dx = 0; mode = null;
-      if (canDrag) timer = setTimeout(() => beginDrag(startY), 380);
+      timer = setTimeout(() => onHold(startY), 420);
     }, { passive: true });
     li.addEventListener('touchmove', (e) => {
       const p = e.touches[0];
@@ -554,10 +577,10 @@
     li.addEventListener('touchcancel', finish);
     // Computador: mantener presionado con el mouse para ordenar
     li.addEventListener('mousedown', (e) => {
-      if (!canDrag || isControl(e.target) || e.button !== 0) return;
+      if (isControl(e.target) || e.button !== 0) return;
       startX = e.clientX; startY = e.clientY;
-      timer = setTimeout(() => beginDrag(startY), 300);
-      const mm = (ev) => { if (mode !== 'drag') { if (Math.abs(ev.clientY - startY) > 6) clearTimeout(timer); return; } ev.preventDefault(); moveDrag(ev.clientY); };
+      timer = setTimeout(() => onHold(startY), 350);
+      const mm = (ev) => { if (mode === 'press') return; if (mode !== 'drag') { if (Math.abs(ev.clientY - startY) > 6) clearTimeout(timer); return; } ev.preventDefault(); moveDrag(ev.clientY); };
       const mu = () => { document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); finish(); };
       document.addEventListener('mousemove', mm); document.addEventListener('mouseup', mu);
     });
