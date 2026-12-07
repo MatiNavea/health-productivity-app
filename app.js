@@ -75,6 +75,7 @@
   const uid = () => Math.random().toString(36).slice(2, 10);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtMin = (m) => { m = Math.round(m); if (m < 60) return `${m} min`; const h = Math.floor(m / 60), r = m % 60; return r ? `${h} h ${r} min` : `${h} h`; };
+  const fmtShort = (m) => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${z(m % 60)}`; };
   const fmtClock = (date) => `${z(date.getHours())}:${z(date.getMinutes())}`;
   const atTime = (k, hhmm) => { const d = parseKey(k); const [h, m] = hhmm.split(':').map(Number); d.setHours(h, m, 0, 0); return d; };
   const estLabel = (m) => (m < 60 ? m + ' min' : m / 60 + ' h');
@@ -250,8 +251,8 @@
     if (!w && !isWorkDay) { info = 'Día libre'; action = selected === today ? '<button type="button" class="wd-act muted" id="wd-start">Trabajar igual</button>' : ''; }
     else if (selected > today || (!w && selected < today)) info = selected > today ? 'Horario laboral' : 'Jornada no registrada';
     else if (!w) { info = 'Jornada'; action = '<button type="button" class="wd-act" id="wd-start">Iniciar</button>'; }
-    else if (!w.end) { info = `Desde ${fmtClock(new Date(w.start))} · <b>${fmtMin((Date.now() - w.start) / 60000)}</b>`; action = '<button type="button" class="wd-act" id="wd-end">Terminar</button>'; }
-    else { info = `${fmtClock(new Date(w.start))}–${fmtClock(new Date(w.end))} · <b>${fmtMin((w.end - w.start) / 60000)}</b>`; action = selected === today ? '<button type="button" class="wd-act muted" id="wd-reopen">Reanudar</button>' : ''; }
+    else if (!w.end) { info = `Desde ${fmtClock(new Date(w.start))} · <b>${fmtShort((Date.now() - w.start) / 60000)}</b>`; action = '<button type="button" class="wd-act" id="wd-end">Terminar</button>'; }
+    else { info = `${fmtClock(new Date(w.start))}–${fmtClock(new Date(w.end))} · <b>${fmtShort((w.end - w.start) / 60000)}</b>`; action = selected === today ? '<button type="button" class="wd-act muted" id="wd-reopen">Reanudar</button>' : ''; }
     box.innerHTML = `<span class="wd-ic">◷</span><span class="wd-info">${info}</span>${!w && !isWorkDay ? '' : hours}${action}`;
     const a = $('#wd-start', box), e = $('#wd-end', box), r = $('#wd-reopen', box), h = $('#wd-hours', box);
     if (a) a.onclick = () => { state.workdays[today] = { start: Date.now(), end: null }; save(); renderWorkday(); renderTasks(); toast('Jornada iniciada. ¡Buen día! ☀︎'); };
@@ -366,7 +367,7 @@
     $('#sched-note').style.display = state.schedule && !inbox && pend.length ? 'block' : 'none';
 
     const ul = $('#task-list');
-    if (!list.length) { ul.innerHTML = `<li class="empty">${inbox ? 'Tu bandeja está vacía.' : 'Agrega tu primera tarea. La primera de la lista es la de mayor prioridad.'}</li>`; return; }
+    if (!list.length) { ul.innerHTML = ''; return; }
     ul.innerHTML = '';
     let clock = state.schedule && !inbox ? planStart() : null;
     list.forEach((t) => {
@@ -593,7 +594,7 @@
     const doneCount = state.habits.filter((h) => h.done[sel]).length;
     $('#habit-count').textContent = state.habits.length ? `${doneCount} de ${state.habits.length} cumplidos` : 'Se reinician cada día y llevan tu racha';
     $('#habit-hint').style.display = state.habits.length && !state.habitHintSeen ? 'block' : 'none';
-    if (!state.habits.length) { wrap.innerHTML = '<div class="empty">Agrega hábitos que quieras repetir cada día.</div>'; return; }
+    if (!state.habits.length) { wrap.innerHTML = ''; return; }
     wrap.innerHTML = '';
     Object.keys(GROUPS).forEach((g) => {
       const hs = state.habits.filter((h) => h.group === g);
@@ -906,7 +907,7 @@
     const pending = state.tasks.filter((t) => !t.done && (!t.date || t.date <= today)).sort((a, b) => ((a.date || '') === (b.date || '') ? a.order - b.order : (a.date || '') < (b.date || '') ? 1 : -1));
     const cur = state.tasks.find((t) => t.id === state.focusTask);
     $('#focus-pick').innerHTML = '<option value="">Sin tarea</option>' + pending.map((t) => `<option value="${t.id}" ${t.id === state.focusTask ? 'selected' : ''}>${esc(t.title)}</option>`).join('');
-    $('#focus-task').innerHTML = cur ? `Trabajando en <b>${esc(cur.title)}</b>${cur.focusMin ? ` · ${fmtMin(cur.focusMin)} de foco` : ''}` : 'Elige una tarea abajo o desde la pestaña Tasks';
+    $('#focus-task').innerHTML = cur ? `Trabajando en <b>${esc(cur.title)}</b>${cur.focusMin ? ` · ${fmtMin(cur.focusMin)} de foco` : ''}` : '';
     const m = state.focus[today] || 0;
     $('#focus-today').textContent = `Hoy ${fmtMin(m)}`;
     const days = Array.from({ length: 7 }, (_, i) => addDays(mondayOf(new Date()), i));

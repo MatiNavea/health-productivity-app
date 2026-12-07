@@ -527,3 +527,23 @@ html, body { overflow-x: hidden; }
 .dchip .dc i.done { background: var(--faint); }
 .mday { font-size: 14px; border-radius: 50%; }
 .inbox-btn { margin-top: 2px; }
+
+/* ---- Ajustes de usabilidad ---- */
+/* Tareas completadas: tenues y transparentes */
+.task.done .task-inner { opacity: .45; box-shadow: none; background: transparent; border-left-color: transparent; }
+.task.done .task-inner { outline: 1px solid var(--line); outline-offset: -1px; }
+.task.done.open .task-inner { opacity: .85; }
+/* Notificación: se oculta por completo al irse; el texto puede ocupar dos líneas */
+.toast { max-width: min(92vw, 440px); white-space: normal; text-align: left; line-height: 1.3; opacity: 0; visibility: hidden;
+  transform: translate(-50%, calc(-100% - 40px)); transition: transform .35s cubic-bezier(.3,1.4,.5,1), opacity .25s ease, visibility 0s linear .35s; }
+.toast.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: transform .35s cubic-bezier(.3,1.4,.5,1), opacity .2s ease, visibility 0s; }
+.toast span { flex: 1; min-width: 0; }
+.toast button { flex: none; white-space: nowrap; }
+/* Jornada en dos líneas cuando no cabe */
+.workday { flex-wrap: wrap; row-gap: 2px; }
+.wd-info { white-space: normal; overflow: visible; flex: 1 1 60%; }
+.workday .wd-hours { margin-left: auto; }
+.focus-task:empty { display: none; }
+.toast { width: max-content; border-radius: 22px; padding: 12px 14px 12px 18px; }
+.workday .wd-act { margin-left: auto; }
+#drag-hint { display: none !important; }
