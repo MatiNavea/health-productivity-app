@@ -255,3 +255,4 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .settings label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .settings input[type=number] { width: 90px; font: inherit; border: 1px solid var(--line); background: var(--surface-2); border-radius: 12px; padding: 8px 10px; color: var(--text); }
 hr { border: 0; border-top: 1px solid var(--line); width: 100%; }
+.chip:empty { display: none; }

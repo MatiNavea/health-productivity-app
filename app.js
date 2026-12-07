@@ -194,7 +194,7 @@
     const totalEst = list.reduce((s, t) => s + t.est, 0);
     const pendEst = pend.reduce((s, t) => s + t.est, 0);
     $('#day-sub').textContent = list.length ? `${list.length - pend.length} de ${list.length} completadas · total estimado ${fmtMin(totalEst)}` : 'Sin tareas para este día';
-    $('#day-est').textContent = pend.length ? `≈ ${fmtMin(pendEst)} restantes` : (list.length ? '¡Día completo!' : '—');
+    $('#day-est').textContent = pend.length ? `≈ ${fmtMin(pendEst)} restantes` : (list.length ? '¡Día completo!' : '');
     $('#day-est').className = 'chip ' + (pend.length ? 'dark' : 'sea');
     $('#drag-hint').style.display = pend.length > 1 ? 'block' : 'none';
 
