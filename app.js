@@ -102,7 +102,7 @@
   const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
 
   // ---------- Navegación ----------
-  const titles = { tasks: 'Tasks', focus: 'Focus', health: 'Health', summary: 'Summary', report: 'Reporte' };
+  const titles = { tasks: 'Tasks', focus: 'Focus', habits: 'Habits', health: 'Health', summary: 'Summary', report: 'Reporte' };
   function showTab(name) {
     $$('.tabbar button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
     $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + name));
@@ -111,6 +111,7 @@
     if (name === 'summary') renderSummary();
     if (name === 'focus') renderFocus();
     if (name === 'report') renderReport();
+    if (name === 'habits') renderHabits();
     window.scrollTo(0, 0);
   }
   $$('.tabbar button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -124,7 +125,7 @@
     const go = b.dataset.go;
     if (go === 'calendar') { showTab('tasks'); setCalMode('month'); }
     else if (go === 'inbox') { showTab('tasks'); selectDay('inbox'); }
-    else if (go === 'habits') { showTab('tasks'); if (selected === 'inbox') selectDay(dayKey()); setTimeout(() => $('#habits-anchor').scrollIntoView({ behavior: 'smooth' }), 50); }
+
     else if (go === 'settings') openSettings();
     else if (go === 'profile') openOnboarding(true);
     else if (go === 'report') { reportDay = dayKey(); showTab('report'); }
@@ -184,7 +185,7 @@
   function selectDay(k) {
     selected = k; openTasks.clear();
     if (k !== 'inbox') ensureRecurring([k]);
-    renderCal(); renderTasks(); renderHabits();
+    renderCal(); renderTasks();
   }
   function renderCal() {
     const today = dayKey();
@@ -322,7 +323,6 @@
   function renderTasks() {
     const today = dayKey();
     const inbox = selected === 'inbox';
-    $('#habits-wrap').style.display = inbox ? 'none' : '';
     const h = new Date().getHours();
     $('#greeting').textContent = state.profile.name && selected === today ? `${h < 12 ? 'Buenos días' : h < 20 ? 'Buenas tardes' : 'Buenas noches'}, ${state.profile.name}` : '';
     if (inbox) $('#day-title').textContent = 'Sin fecha';
@@ -569,24 +569,31 @@
     while (h.done[dayKey(d)]) { n++; d = addDays(d, -1); }
     return n;
   }
+  let habitDay = dayKey();
+  $('#hday-prev').addEventListener('click', () => { habitDay = dayKey(addDays(parseKey(habitDay), -1)); renderHabits(); });
+  $('#hday-next').addEventListener('click', () => { if (habitDay < dayKey()) { habitDay = dayKey(addDays(parseKey(habitDay), 1)); renderHabits(); } });
   function renderHabits() {
     const wrap = $('#habit-groups');
     const today = dayKey();
-    if (selected === 'inbox') return;
-    const future = selected > today;
-    const doneCount = state.habits.filter((h) => h.done[selected]).length;
-    $('#habit-count').textContent = state.habits.length ? `${doneCount} de ${state.habits.length}` : '';
-    if (!state.habits.length) { wrap.innerHTML = '<div class="empty">Agrega hábitos que quieras repetir. Se reinician cada día y llevan tu racha.</div>'; return; }
+    if (habitDay > today) habitDay = today;
+    const sel = habitDay;
+    const rel = sel === today ? 'Hoy' : sel === dayKey(addDays(new Date(), -1)) ? 'Ayer' : '';
+    $('#habit-day').textContent = (rel ? rel + ', ' : '') + parseKey(sel).toLocaleDateString('es-CL', { weekday: rel ? undefined : 'long', day: 'numeric', month: 'long' });
+    $('#hday-next').disabled = sel >= today;
+    const doneCount = state.habits.filter((h) => h.done[sel]).length;
+    $('#habit-count').textContent = state.habits.length ? `${doneCount} de ${state.habits.length} cumplidos` : 'Se reinician cada día y llevan tu racha';
+    $('#habit-hint').style.display = state.habits.length && !state.habitHintSeen ? 'block' : 'none';
+    if (!state.habits.length) { wrap.innerHTML = '<div class="empty">Agrega hábitos que quieras repetir cada día.</div>'; return; }
     wrap.innerHTML = '';
     Object.keys(GROUPS).forEach((g) => {
       const hs = state.habits.filter((h) => h.group === g);
       if (!hs.length) return;
       const box = document.createElement('div');
       box.className = 'hgroup';
-      box.innerHTML = `<div class="hgroup-head">${GROUP_IC[g]} ${GROUPS[g]}<span>${hs.filter((h) => h.done[selected]).length}/${hs.length}</span></div>`;
+      box.innerHTML = `<div class="hgroup-head">${GROUP_IC[g]} ${GROUPS[g]}<span>${hs.filter((h) => h.done[sel]).length}/${hs.length}</span></div>`;
       hs.forEach((h) => {
-        const on = !!h.done[selected];
-        const days = Array.from({ length: 14 }, (_, i) => dayKey(addDays(parseKey(selected), i - 13)));
+        const on = !!h.done[sel];
+        const days = Array.from({ length: 14 }, (_, i) => dayKey(addDays(parseKey(sel), i - 13)));
         const row = document.createElement('div');
         row.className = 'habit';
         row.innerHTML = `
@@ -594,21 +601,62 @@
           <div class="habit-body">
             <div class="habit-name">${esc(h.name)}</div>
             <div class="habit-meta">Cada día · racha ${streak(h)}</div>
-            <div class="dots">${days.map((k) => `<i class="${h.done[k] ? 'on' : ''} ${k === selected ? 'today' : ''}"></i>`).join('')}</div>
+            <div class="dots">${days.map((k) => `<i class="${h.done[k] ? 'on' : ''} ${k === sel ? 'today' : ''}"></i>`).join('')}</div>
           </div>
-          <button class="del" aria-label="Borrar hábito">×</button>
-          <button class="check hcheck ${on ? 'on' : ''}" ${future ? 'disabled style="opacity:.35"' : ''} aria-label="Marcar hábito">${CHECK_SVG}</button>`;
+          <button class="check hcheck ${on ? 'on' : ''}" aria-label="Marcar hábito">${CHECK_SVG}</button>`;
         $('.hcheck', row).onclick = () => {
-          if (future) return;
-          if (on) delete h.done[selected]; else { h.done[selected] = true; const s = streak(h); toast(s > 1 && selected === today ? `🔥 Racha de ${s} días` : praise()); }
+          if (on) delete h.done[sel]; else { h.done[sel] = true; const st = streak(h); toast(st > 1 && sel === today ? `🔥 Racha de ${st} días` : praise()); }
           save(); renderHabits();
         };
-        $('.del', row).onclick = () => { if (confirm(`¿Borrar el hábito "${h.name}" y su historial?`)) { state.habits = state.habits.filter((x) => x !== h); save(); renderHabits(); } };
+        onLongPress(row, () => openHabitEdit(h), '.hcheck');
         box.appendChild(row);
       });
       wrap.appendChild(box);
     });
   }
+  // Mantener presionado (táctil o mouse) para abrir la edición
+  function onLongPress(el, fn, ignoreSel) {
+    let t = null, x = 0, y = 0;
+    const cancel = () => { clearTimeout(t); el.classList.remove('pressing'); };
+    const start = (cx, cy, target) => {
+      if (ignoreSel && target.closest(ignoreSel)) return;
+      x = cx; y = cy; el.classList.add('pressing');
+      t = setTimeout(() => { el.classList.remove('pressing'); if (navigator.vibrate) navigator.vibrate(15); fn(); }, 450);
+    };
+    el.addEventListener('touchstart', (e) => start(e.touches[0].clientX, e.touches[0].clientY, e.target), { passive: true });
+    el.addEventListener('touchmove', (e) => { const p = e.touches[0]; if (Math.abs(p.clientX - x) > 8 || Math.abs(p.clientY - y) > 8) cancel(); }, { passive: true });
+    el.addEventListener('touchend', cancel); el.addEventListener('touchcancel', cancel);
+    el.addEventListener('mousedown', (e) => { if (e.button === 0) start(e.clientX, e.clientY, e.target); });
+    el.addEventListener('mousemove', (e) => { if (Math.abs(e.clientX - x) > 6 || Math.abs(e.clientY - y) > 6) cancel(); });
+    el.addEventListener('mouseup', cancel); el.addEventListener('mouseleave', cancel);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  const heDlg = $('#habit-edit');
+  let editingHabit = null, heGroup = 'morning';
+  function openHabitEdit(h) {
+    editingHabit = h; heGroup = h.group;
+    $('#he-name').value = h.name;
+    $$('#he-groups button').forEach((b) => b.classList.toggle('on', b.dataset.g === heGroup));
+    state.habitHintSeen = true; save();
+    heDlg.showModal();
+  }
+  $$('#he-groups button').forEach((b) => b.onclick = () => { heGroup = b.dataset.g; $$('#he-groups button').forEach((x) => x.classList.toggle('on', x === b)); });
+  $('#he-delete').onclick = () => {
+    const h = editingHabit; if (!h) return;
+    const snap = snapshot();
+    state.habits = state.habits.filter((x) => x !== h);
+    save(); heDlg.close('deleted'); renderHabits();
+    toast('Hábito borrado', snap);
+  };
+  heDlg.addEventListener('close', () => {
+    if (heDlg.returnValue === 'save' && editingHabit) {
+      const v = $('#he-name').value.trim();
+      if (v) editingHabit.name = v;
+      editingHabit.group = heGroup;
+      save(); renderHabits(); toast('Hábito actualizado');
+    }
+    editingHabit = null;
+  });
 
   // ---------- Pomodoro ----------
   const RING = 2 * Math.PI * 52;
@@ -622,9 +670,9 @@
   $('#timer-start').addEventListener('click', () => {
     const t = timer(); unlockAudio();
     if (t.running) { t.remaining = remainingMs(); t.running = false; } else { t.endsAt = Date.now() + t.remaining; t.running = true; }
-    save(); renderTimer();
+    save(); renderTimer(); syncSound();
   });
-  $('#timer-reset').addEventListener('click', () => setMode(timer().mode));
+  $('#timer-reset').addEventListener('click', () => { setMode(timer().mode); syncSound(); });
   $('#focus-pick').addEventListener('change', (e) => { state.focusTask = e.target.value || null; save(); renderFocus(); });
 
   function startPomodoroFor(t) {
@@ -647,7 +695,7 @@
       state.timer = { mode: 'focus', running: false, remaining: durationOf('focus'), endsAt: 0 };
       toast('Descanso terminado. ¡A seguir!');
     }
-    save(); renderFocus(); renderTasks();
+    save(); renderFocus(); renderTasks(); syncSound();
   }
   function renderTimer() {
     const t = timer();
@@ -661,6 +709,193 @@
     document.title = timer().running ? `${$('#timer').textContent} · Día` : 'Día — Salud y productividad';
     clearInterval(tick);
     if (timer().running) tick = setInterval(renderTimer, 500);
+  }
+  // ---------- Sonidos: mezclador (generados en el teléfono) + música de YouTube ----------
+  const AMBIENT = [
+    { id: 'rain', name: 'Lluvia', ic: '🌧' },
+    { id: 'sea', name: 'Mar', ic: '🌊' },
+    { id: 'storm', name: 'Tormenta', ic: '⛈' },
+    { id: 'wind', name: 'Viento', ic: '🍃' },
+  ];
+  const OTHER = [
+    { id: 'cafe', name: 'Cafetería', ic: '☕', note: 'Murmullo y tazas' },
+    { id: 'brown', name: 'Ruido de concentración', ic: '〰', note: 'Ruido marrón, parecido al del video de estudio' },
+  ];
+  const MUSIC = [
+    { id: 'jfKfPfyJRdk', name: 'Lofi para estudiar', note: 'Lofi Girl · en vivo' },
+    { id: 'nWjC1RnLYbM', name: 'Piano tranquilo', note: 'Lofi Girl · en vivo' },
+    { id: '74cOUSKXMz0', name: 'Estudio 50-10', note: 'iCanStudy · 3 horas' },
+  ];
+  const mix = () => (state.mix ||= {});            // {rain: 0.6, cafe: 0.4, ...}
+  const channels = {};                              // nodos activos por sonido
+  let previewing = false;
+
+  function noiseBuf(kind, secs = 6) {
+    const len = audioCtx.sampleRate * secs, buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate), d = buf.getChannelData(0);
+    let last = 0, b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
+      else if (kind === 'pink') { b0 = 0.997 * b0 + w * 0.029591; b1 = 0.985 * b1 + w * 0.032534; b2 = 0.95 * b2 + w * 0.048056; d[i] = (b0 + b1 + b2 + w * 0.05) * 2.2; }
+      else d[i] = w;
+    }
+    return buf;
+  }
+  function loopSrc(kind) { const s = audioCtx.createBufferSource(); s.buffer = noiseBuf(kind); s.loop = true; s.start(); return s; }
+  function filt(type, f, q = 0.7) { const x = audioCtx.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; }
+  function lfoTo(param, rate, depth, base) { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = rate; g.gain.value = depth; if (base != null) param.value = base; o.connect(g); g.connect(param); o.start(); return o; }
+  const gainOf = (v) => { const g = audioCtx.createGain(); g.gain.value = v; return g; };
+
+  // Construye cada sonido; devuelve {out, stop()}
+  function buildSound(id) {
+    const out = audioCtx.createGain(); out.gain.value = 0;
+    const stops = [], timers = [];
+    const chain = (src, ...nodes) => { let n = src; nodes.forEach((x) => { n.connect(x); n = x; }); n.connect(out); stops.push(src); };
+    if (id === 'rain' || id === 'storm') {
+      chain(loopSrc('white'), filt('highpass', 900), filt('lowpass', 7000), gainOf(id === 'storm' ? 0.55 : 0.4));
+      chain(loopSrc('pink'), filt('bandpass', 2500, 0.4), gainOf(0.25));
+    }
+    if (id === 'storm') {
+      chain(loopSrc('brown'), filt('lowpass', 160), gainOf(0.5));
+      const thunder = () => {
+        const src = audioCtx.createBufferSource(); src.buffer = noiseBuf('brown', 5);
+        const f = filt('lowpass', 220), g = audioCtx.createGain(), t0 = audioCtx.currentTime;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(1.4, t0 + 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.5);
+        src.connect(f); f.connect(g); g.connect(out); src.start(); src.stop(t0 + 5);
+        timers.push(setTimeout(thunder, 14000 + Math.random() * 26000));
+      };
+      timers.push(setTimeout(thunder, 5000));
+    }
+    if (id === 'sea') {
+      const g = audioCtx.createGain(); stops.push(lfoTo(g.gain, 0.085, 0.35, 0.45));
+      const f = filt('lowpass', 700); stops.push(lfoTo(f.frequency, 0.085, 350, 700));
+      chain(loopSrc('brown'), f, g);
+      const g2 = audioCtx.createGain(); stops.push(lfoTo(g2.gain, 0.085, 0.08, 0.08));
+      chain(loopSrc('white'), filt('bandpass', 3000, 0.5), g2);
+    }
+    if (id === 'wind') {
+      const f = filt('bandpass', 500, 1.2); stops.push(lfoTo(f.frequency, 0.05, 300, 550));
+      const g = audioCtx.createGain(); stops.push(lfoTo(g.gain, 0.11, 0.25, 0.55));
+      chain(loopSrc('pink'), f, g);
+    }
+    if (id === 'brown') chain(loopSrc('brown'), filt('lowpass', 500), gainOf(0.8));
+    if (id === 'cafe') {
+      // murmullo: varias "voces" de ruido filtrado cuyo volumen sube y baja
+      for (let v = 0; v < 5; v++) {
+        const g = audioCtx.createGain(); stops.push(lfoTo(g.gain, 0.3 + Math.random() * 1.4, 0.09, 0.1));
+        chain(loopSrc('pink'), filt('bandpass', 350 + Math.random() * 700, 2.5), g);
+      }
+      chain(loopSrc('brown'), filt('lowpass', 400), gainOf(0.18));
+      // tazas y cucharas de vez en cuando
+      const clink = () => {
+        const t0 = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'sine'; o.frequency.value = 2200 + Math.random() * 2200;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.05 + Math.random() * 0.05, t0 + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.35);
+        o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + 0.4);
+        timers.push(setTimeout(clink, 1500 + Math.random() * 6000));
+      };
+      timers.push(setTimeout(clink, 1200));
+    }
+    out.connect(audioCtx.destination);
+    return { out, stop: () => { timers.forEach(clearTimeout); stops.forEach((n) => { try { n.stop(); } catch (e) {} }); try { out.disconnect(); } catch (e) {} } };
+  }
+  const audioActive = () => previewing || (timer().running && timer().mode === 'focus');
+  function syncSound() {
+    const active = audioActive();
+    const want = active ? mix() : {};
+    if (active && Object.keys(want).length) unlockAudio();
+    Object.keys(channels).forEach((id) => {
+      if (!want[id]) {
+        const ch = channels[id]; delete channels[id];
+        try { ch.out.gain.cancelScheduledValues(audioCtx.currentTime); ch.out.gain.setTargetAtTime(0, audioCtx.currentTime, 0.3); } catch (e) {}
+        setTimeout(ch.stop, 1200);
+      }
+    });
+    Object.entries(want).forEach(([id, vol]) => {
+      if (!audioCtx) return;
+      if (!channels[id]) channels[id] = buildSound(id);
+      channels[id].out.gain.setTargetAtTime(vol * 0.9, audioCtx.currentTime, 0.4);
+    });
+    syncMusic(active);
+    updateSoundBtn();
+  }
+  function updateSoundBtn() {
+    const names = [...AMBIENT, ...OTHER].filter((x) => mix()[x.id]).map((x) => x.name);
+    if (state.music) names.push((MUSIC.find((x) => x.id === state.music.id) || state.music).name);
+    $('#sound-btn').textContent = names.length ? '♫ ' + names.join(' + ') : '♫ Silencio';
+    $('#sound-btn').classList.toggle('on', names.length > 0);
+  }
+
+  // Hoja de sonidos
+  const soundsDlg = $('#sounds');
+  $('#sound-btn').addEventListener('click', () => { unlockAudio(); previewing = true; renderMixer(); soundsDlg.showModal(); syncSound(); });
+  soundsDlg.addEventListener('close', () => { previewing = false; syncSound(); });
+  $('#mix-stop').addEventListener('click', () => { state.mix = {}; state.music = null; save(); renderMixer(); syncSound(); });
+  function mixRow(x) {
+    const vol = mix()[x.id];
+    return `<div class="mix-row ${vol ? 'on' : ''}" data-id="${x.id}">
+      <button type="button" class="mix-toggle"><span class="mix-ic">${x.ic}</span><span><b>${x.name}</b>${x.note ? `<small>${x.note}</small>` : ''}</span><i class="mix-dot"></i></button>
+      ${vol ? `<input type="range" min="0.05" max="1" step="0.05" value="${vol}" aria-label="Volumen de ${x.name}">` : ''}
+    </div>`;
+  }
+  function renderMixer() {
+    $('#mix-ambient').innerHTML = AMBIENT.map(mixRow).join('');
+    $('#mix-other').innerHTML = OTHER.map(mixRow).join('');
+    const n = AMBIENT.filter((x) => mix()[x.id]).length;
+    $('#amb-count').textContent = n ? `· ${n} activo${n > 1 ? 's' : ''}` : '';
+    const cur = state.music;
+    const list = [...MUSIC]; if (cur && !MUSIC.some((m) => m.id === cur.id)) list.push({ id: cur.id, name: cur.name, note: 'Tu enlace' });
+    $('#mix-music').innerHTML = list.map((m) => `<button type="button" class="music-opt ${cur && cur.id === m.id ? 'on' : ''}" data-m="${m.id}"><b>${esc(m.name)}</b><small>${esc(m.note || '')}</small></button>`).join('');
+    $('#music-now').textContent = cur ? '· ' + (MUSIC.find((m) => m.id === cur.id) || cur).name : '';
+    if (cur) $('#music-group').open = true;
+    $$('#sounds .mix-row').forEach((row) => {
+      const id = row.dataset.id;
+      $('.mix-toggle', row).onclick = () => { if (mix()[id]) delete mix()[id]; else mix()[id] = 0.6; save(); renderMixer(); syncSound(); };
+      const r = $('input', row); if (r) r.oninput = (e) => { mix()[id] = Number(e.target.value); save(); syncSound(); };
+    });
+    $$('#mix-music .music-opt').forEach((b) => b.onclick = () => {
+      const m = MUSIC.find((x) => x.id === b.dataset.m) || state.music;
+      state.music = state.music && state.music.id === b.dataset.m ? null : { id: b.dataset.m, name: m.name };
+      save(); renderMixer(); syncSound();
+    });
+  }
+  $('#yt-add').addEventListener('click', () => {
+    const v = $('#yt-link').value.trim();
+    const m = v.match(/(?:v=|youtu\.be\/|embed\/|live\/|shorts\/)([\w-]{11})/) || v.match(/^([\w-]{11})$/);
+    if (!m) { toast('No reconozco ese link de YouTube'); return; }
+    state.music = { id: m[1], name: 'Mi enlace' }; $('#yt-link').value = '';
+    save(); renderMixer(); syncSound();
+  });
+
+  // Reproductor de YouTube (pequeño y visible, como exige YouTube)
+  let ytPlayer = null, ytReady = false, ytLoading = false, ytCurrent = null;
+  const ytQueue = [];
+  function loadYT(cb) {
+    if (ytReady) return cb();
+    ytQueue.push(cb);
+    if (!ytLoading) {
+      ytLoading = true;
+      window.onYouTubeIframeAPIReady = () => { ytReady = true; ytQueue.splice(0).forEach((f) => f()); };
+      const tag = document.createElement('script'); tag.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(tag);
+    }
+  }
+  function syncMusic(active) {
+    const want = state.music && active;
+    $('#yt-wrap').classList.toggle('on', !!state.music);
+    if (!state.music) { if (ytPlayer && ytPlayer.pauseVideo) try { ytPlayer.pauseVideo(); } catch (e) {} return; }
+    loadYT(() => {
+      if (!ytPlayer) {
+        ytCurrent = state.music.id;
+        ytPlayer = new YT.Player('yt-player', { videoId: state.music.id, host: 'https://www.youtube-nocookie.com', playerVars: { playsinline: 1, rel: 0 },
+          events: { onReady: () => syncMusic(audioActive()) } });
+        return;
+      }
+      if (!ytPlayer.loadVideoById || !state.music) return;
+      try {
+        if (state.music.id !== ytCurrent) { ytCurrent = state.music.id; if (want) ytPlayer.loadVideoById(state.music.id); else ytPlayer.cueVideoById(state.music.id); }
+        else if (want) ytPlayer.playVideo(); else ytPlayer.pauseVideo();
+      } catch (e) {}
+    });
   }
   let audioCtx = null;
   function unlockAudio() { try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {} }
@@ -683,8 +918,12 @@
     $('#focus-pick').innerHTML = '<option value="">Sin tarea</option>' + pending.map((t) => `<option value="${t.id}" ${t.id === state.focusTask ? 'selected' : ''}>${esc(t.title)}</option>`).join('');
     $('#focus-task').innerHTML = cur ? `Trabajando en <b>${esc(cur.title)}</b>${cur.focusMin ? ` · ${fmtMin(cur.focusMin)} de foco` : ''}` : 'Elige una tarea abajo o desde la pestaña Tasks';
     const m = state.focus[today] || 0;
-    $('#focus-today').textContent = 'Hoy ' + fmtMin(m);
-    bars('#focus-bars', (k) => state.focus[k] || 0, (v) => (v ? v : ''));
+    $('#focus-today').textContent = `Hoy ${fmtMin(m)}`;
+    const days = Array.from({ length: 7 }, (_, i) => addDays(mondayOf(new Date()), i));
+    const vals = days.map((d) => state.focus[dayKey(d)] || 0);
+    const max = Math.max(1, ...vals);
+    $('#focus-bars').innerHTML = days.map((d, i) => `<div class="fw-bar ${dayKey(d) === today ? 'today' : ''}" title="${fmtMin(vals[i])}"><i style="height:${Math.max(6, Math.round((vals[i] / max) * 100))}%" class="${vals[i] ? 'on' : ''}"></i><span>${DOW[d.getDay()]}</span></div>`).join('');
+    updateSoundBtn();
     renderTimer();
   }
 

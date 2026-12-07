@@ -2,8 +2,9 @@
 
 App web instalable (PWA) para iPhone, con tema oscuro y cuatro pestañas:
 
-- **Tasks**: calendario semanal o mensual; tareas por día con subtareas, etiquetas con color, tiempo estimado, hora estimada de término y vista por horario; prioridad arrastrando (mantener presionado) y borrar deslizando a la izquierda, con opción de deshacer; tareas recurrentes; bandeja sin fecha; jornada laboral (iniciar/terminar); botón "Hacer pomodoro para esta tarea" con comparación estimado vs real; mensajes de ánimo; hábitos por momento del día con racha.
-- **Focus**: pomodoro asociado a una tarea, con registro de minutos de foco por tarea y por día.
+- **Tasks**: calendario semanal o mensual; tareas por día con subtareas, etiquetas con color, tiempo estimado, hora estimada de término y vista por horario; prioridad arrastrando (mantener presionado) y borrar deslizando a la izquierda, con opción de deshacer; tareas recurrentes; bandeja sin fecha; jornada laboral (iniciar/terminar); botón "Hacer pomodoro para esta tarea" con comparación estimado vs real; mensajes de ánimo; 
+- **Focus**: foco de la semana arriba; pomodoro asociado a una tarea; mezclador de sonidos combinables generados en el teléfono (lluvia, mar, tormenta, viento, cafetería, ruido marrón) y música de YouTube (Lofi Girl, piano, video de estudio o tu propio link).
+- **Habits**: hábitos por momento del día con racha y registro de 14 días; mantén presionado un hábito para editarlo o borrarlo.
 - **Health**: agua, sueño y ánimo, con gráficos de los últimos 7 días.
 - **Summary**: calendario del mes en que cada día se colorea según cuánto cumpliste (tareas, hábitos y foco), más el detalle de cada día.
 

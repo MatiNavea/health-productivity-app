@@ -86,13 +86,20 @@
     <ul id="task-list" class="tasks"></ul>
     <p class="hint muted small" id="drag-hint">Consejo: mantén presionada una tarea para cambiar su prioridad, o deslízala a la izquierda para borrarla.</p>
 
-    <div id="habits-wrap">
-
     <p class="hint muted small" id="sched-note">Las horas se calculan desde ahora (o desde tu inicio de jornada) sumando el tiempo estimado de cada tarea, en el orden de la lista.</p>
+  </section>
 
-    <div class="section-title" id="habits-anchor">
-      <h2>Hábitos</h2>
-      <span id="habit-count" class="count"></span>
+  <!-- HABITS -->
+  <section id="tab-habits" class="tab">
+    <div class="day-head hday">
+      <div>
+        <h2 id="habit-day"></h2>
+        <p id="habit-count" class="muted small"></p>
+      </div>
+      <div class="hnav">
+        <button class="ghost-ic" id="hday-prev" aria-label="Día anterior">‹</button>
+        <button class="ghost-ic" id="hday-next" aria-label="Día siguiente">›</button>
+      </div>
     </div>
     <div id="habit-groups"></div>
     <form id="habit-form" class="add-row">
@@ -102,13 +109,17 @@
         <option value="afternoon">Tarde</option>
         <option value="evening">Noche</option>
       </select>
-      <button class="add-btn" type="submit" aria-label="Agregar hábito">+</button>
+      <button class="add-btn" type="submit" aria-label="Agregar hábito" onmousedown="event.preventDefault()">+</button>
     </form>
-    </div>
+    <p class="hint muted small" id="habit-hint">Mantén presionado un hábito para editarlo.</p>
   </section>
 
   <!-- FOCUS -->
   <section id="tab-focus" class="tab">
+    <div class="focus-week">
+      <div class="fw-head"><span>Esta semana</span><span id="focus-today"></span></div>
+      <div class="fw-bars" id="focus-bars"></div>
+    </div>
     <div class="card center">
       <div class="seg" id="mode-seg">
         <button data-mode="focus" class="on">Foco</button>
@@ -126,13 +137,11 @@
         <button id="timer-start" class="btn big">Iniciar</button>
         <button id="timer-reset" class="btn ghost big">Reiniciar</button>
       </div>
-      <label class="small muted pick">Tarea asociada
-        <select id="focus-pick"></select>
-      </label>
-    </div>
-    <div class="card">
-      <div class="card-head"><h3>Foco de la semana</h3><span id="focus-today" class="chip"></span></div>
-      <div class="bars" id="focus-bars"></div>
+      <div id="yt-wrap" class="yt-wrap"><div id="yt-player"></div></div>
+      <div class="focus-opts">
+        <label>Tarea<select id="focus-pick"></select></label>
+        <label>Sonido<button type="button" id="sound-btn" class="sound-btn">♫ Silencio</button></label>
+      </div>
     </div>
   </section>
 
@@ -200,6 +209,9 @@
   <button data-tab="focus" aria-label="Focus">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg><span>Focus</span>
   </button>
+  <button data-tab="habits" aria-label="Habits">
+    <svg viewBox="0 0 24 24"><path d="M5 19c0-7 4-12 14-14-1 9-6 14-14 14z"/><path d="M5 19l7-7"/></svg><span>Habits</span>
+  </button>
   <button data-tab="health" aria-label="Health">
     <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Health</span>
   </button>
@@ -209,6 +221,44 @@
 </nav>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<dialog id="sounds" class="sheet">
+  <form method="dialog" class="settings">
+    <div class="sheet-head"><h2>Sonidos</h2><button class="btn ghost" value="close">Listo</button></div>
+    <p class="small muted" style="margin:0">Combina sonidos a tu gusto. Suenan mientras corre el foco; aquí los puedes probar.</p>
+    <details class="mix-group" open>
+      <summary>Ambiente <span id="amb-count" class="muted small"></span></summary>
+      <div id="mix-ambient"></div>
+    </details>
+    <div id="mix-other"></div>
+    <details class="mix-group" id="music-group">
+      <summary>Música <span id="music-now" class="muted small"></span></summary>
+      <p class="small muted" style="margin:4px 0 8px">Se reproduce desde YouTube y necesita internet. Elige una a la vez.</p>
+      <div id="mix-music"></div>
+      <div class="sub-form" style="margin-top:8px"><input id="yt-link" placeholder="Pega un link de YouTube (ej. jazz de cafetería)…"><button type="button" id="yt-add" aria-label="Usar link">+</button></div>
+    </details>
+    <button type="button" class="mini" id="mix-stop">Silenciar todo</button>
+  </form>
+</dialog>
+
+<dialog id="habit-edit">
+  <form method="dialog" class="settings">
+    <h2>Editar hábito</h2>
+    <label class="ob-label" style="display:block">Nombre<input id="he-name" class="ob-input" maxlength="60"></label>
+    <div>
+      <span class="ob-label">Momento del día</span>
+      <div class="ob-seg he-groups" id="he-groups">
+        <button type="button" data-g="morning">☀︎ Mañana</button>
+        <button type="button" data-g="afternoon">◐ Tarde</button>
+        <button type="button" data-g="evening">☾ Noche</button>
+      </div>
+    </div>
+    <div class="he-actions">
+      <div class="row"><button class="btn ghost" value="cancel">Cancelar</button><button class="btn" value="save">Guardar</button></div>
+      <button type="button" class="he-delete" id="he-delete">Borrar este hábito</button>
+    </div>
+  </form>
+</dialog>
 
 <div id="onboard" class="onboard" aria-modal="true" role="dialog"><div class="ob-card"></div></div>
 
