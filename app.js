@@ -8,17 +8,29 @@
   const CHEVRON = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
   const TOMATO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg>';
   const EST_OPTIONS = [5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180];
+  const PROJECT_COLORS = ['#B0C0CC', '#8EA39D', '#C7B49F', '#A9A3C4', '#D9DFE3', '#C99A94'];
+  const REPEAT_LABEL = { daily: 'Cada día', weekdays: 'Días hábiles', weekly: 'Cada semana' };
 
   // ---------- Estado ----------
   const defaults = () => ({
-    v: 2,
-    tasks: [],     // {id, title, date, est, done, doneOn, order, subs:[{id,title,done}], focusMin}
-    habits: [],    // {id, name, group, done: {'YYYY-MM-DD': true}}
-    focus: {},     // {'YYYY-MM-DD': minutos}
-    health: {},    // {'YYYY-MM-DD': {water, sleep, mood}}
-    settings: { focusMin: 25, breakMin: 5, waterGoal: 8 },
+    v: 3,
+    tasks: [],      // {id, title, date|null, est, done, doneOn, order, subs:[], focusMin, project, recurId}
+    recurring: [],  // {id, title, est, project, subs:[títulos], rule, dow, start, made:{fecha:true}}
+    projects: [
+      { id: 'p-doc', name: 'Doctorado', color: '#B0C0CC' },
+      { id: 'p-teach', name: 'Docencia', color: '#8EA39D' },
+      { id: 'p-pers', name: 'Personal', color: '#C7B49F' },
+    ],
+    habits: [],     // {id, name, group, done: {fecha: true}}
+    focus: {},      // {fecha: minutos}
+    health: {},     // {fecha: {water, sleep, mood}}
+    workdays: {},   // {fecha: {start: ms, end: ms|null}}
+    settings: { focusMin: 25, breakMin: 5, waterGoal: 8, workStart: '09:00', workEnd: '18:00' },
     timer: null,
     focusTask: null,
+    lastProject: null,
+    filter: 'all',
+    schedule: false,
   });
 
   let state = load();
@@ -31,16 +43,18 @@
     return migrate(s);
   }
   function migrate(s) {
-    if (s.v !== 2) {
-      // versión 1: tareas con "text" y "created"
+    const d = defaults();
+    if (s.v < 2) {
       s.tasks = (s.tasks || []).map((t, i) => ({
         id: t.id || uid(), title: t.title || t.text || '', date: t.date || t.created || dayKey(),
-        est: t.est || 25, done: !!t.done, doneOn: t.doneOn || null, order: t.order ?? i,
-        subs: t.subs || [], focusMin: t.focusMin || 0,
+        est: t.est || 25, done: !!t.done, doneOn: t.doneOn || null, order: t.order ?? i, subs: t.subs || [], focusMin: t.focusMin || 0,
       }));
       s.habits = (s.habits || []).map((h) => ({ ...h, group: h.group || 'morning' }));
-      s.v = 2;
     }
+    s.tasks = s.tasks.map((t) => ({ project: null, recurId: null, ...t }));
+    s.settings = { ...d.settings, ...s.settings };
+    s.recurring ||= []; s.workdays ||= {}; s.projects ||= d.projects;
+    s.v = 3;
     return s;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
@@ -54,31 +68,44 @@
   const uid = () => Math.random().toString(36).slice(2, 10);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtMin = (m) => { m = Math.round(m); if (m < 60) return `${m} min`; const h = Math.floor(m / 60), r = m % 60; return r ? `${h} h ${r} min` : `${h} h`; };
+  const fmtClock = (date) => `${z(date.getHours())}:${z(date.getMinutes())}`;
+  const atTime = (k, hhmm) => { const d = parseKey(k); const [h, m] = hhmm.split(':').map(Number); d.setHours(h, m, 0, 0); return d; };
+  const estLabel = (m) => (m < 60 ? m + ' min' : m / 60 + ' h');
   const DOW = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
   const DOW_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   const monthName = (d, opts) => opts ? d.toLocaleDateString('es-CL', opts) : `${d.toLocaleDateString('es-CL', { month: 'long' })} ${d.getFullYear()}`;
+  const longDate = (k) => parseKey(k).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+  const projectOf = (id) => state.projects.find((p) => p.id === id) || null;
 
-  let selected = dayKey();          // día seleccionado en Tasks
+  let selected = dayKey();          // día seleccionado en Tasks, o 'inbox'
   let calMode = 'week';
-  let calCursor = new Date();       // referencia para mover semana/mes
-  let sumCursor = new Date();       // mes del resumen
+  let calCursor = new Date();
+  let sumCursor = new Date();
   let sumSelected = dayKey();
+  let reportDay = dayKey();
   const openTasks = new Set();
 
-  // ---------- Toast ----------
+  // ---------- Toast con deshacer ----------
   const PRAISE = ['¡Bien hecho! ✨', '¡Una menos! Sigue así', 'Excelente trabajo 💪', '¡Vas muy bien!', 'Paso a paso se llega lejos', '¡Tarea cumplida!', 'Eso es constancia 👏', '¡Genial! Date un respiro si lo necesitas', 'Cada tarea cuenta 🌱', '¡Bien! Lo estás logrando'];
   let toastTimer = null;
-  function toast(msg) {
+  function toast(msg, undoSnapshot) {
     const el = $('#toast');
-    el.textContent = msg;
+    el.innerHTML = `<span>${esc(msg)}</span>${undoSnapshot ? '<button type="button">Deshacer</button>' : ''}`;
     el.classList.add('on');
+    if (undoSnapshot) {
+      $('button', el).onclick = () => {
+        state = JSON.parse(undoSnapshot); save(); renderAll();
+        el.classList.remove('on');
+      };
+    }
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('on'), 2200);
+    toastTimer = setTimeout(() => el.classList.remove('on'), undoSnapshot ? 5000 : 2200);
   }
+  const snapshot = () => JSON.stringify(state);
   const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
 
   // ---------- Navegación ----------
-  const titles = { tasks: 'Tasks', focus: 'Focus', health: 'Health', summary: 'Summary' };
+  const titles = { tasks: 'Tasks', focus: 'Focus', health: 'Health', summary: 'Summary', report: 'Reporte' };
   function showTab(name) {
     $$('.tabbar button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
     $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + name));
@@ -86,11 +113,11 @@
     $('#btn-month').style.visibility = name === 'tasks' ? 'visible' : 'hidden';
     if (name === 'summary') renderSummary();
     if (name === 'focus') renderFocus();
+    if (name === 'report') renderReport();
     window.scrollTo(0, 0);
   }
   $$('.tabbar button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
-  // Menú lateral
   const drawer = $('#drawer'), scrim = $('#scrim');
   const openDrawer = (on) => { drawer.classList.toggle('on', on); scrim.classList.toggle('on', on); drawer.setAttribute('aria-hidden', !on); };
   $('#btn-menu').addEventListener('click', () => openDrawer(true));
@@ -99,19 +126,56 @@
     openDrawer(false);
     const go = b.dataset.go;
     if (go === 'calendar') { showTab('tasks'); setCalMode('month'); }
-    else if (go === 'habits') { showTab('tasks'); setTimeout(() => $('#habits-anchor').scrollIntoView({ behavior: 'smooth' }), 50); }
+    else if (go === 'inbox') { showTab('tasks'); selectDay('inbox'); }
+    else if (go === 'habits') { showTab('tasks'); if (selected === 'inbox') selectDay(dayKey()); setTimeout(() => $('#habits-anchor').scrollIntoView({ behavior: 'smooth' }), 50); }
     else if (go === 'settings') openSettings();
+    else if (go === 'report') { reportDay = dayKey(); showTab('report'); }
     else showTab(go);
   }));
-  // Deslizar desde el borde izquierdo abre el menú
   let edgeX = null;
-  document.addEventListener('touchstart', (e) => { const t = e.touches[0]; edgeX = t.clientX < 22 ? t.clientX : null; }, { passive: true });
+  document.addEventListener('touchstart', (e) => { const t = e.touches[0]; edgeX = t.clientX < 14 ? t.clientX : null; }, { passive: true });
   document.addEventListener('touchmove', (e) => { if (edgeX !== null && e.touches[0].clientX - edgeX > 60) { openDrawer(true); edgeX = null; } }, { passive: true });
+
+  // ---------- Tareas recurrentes ----------
+  const ruleMatches = (tpl, d) => tpl.rule === 'daily' || (tpl.rule === 'weekdays' && d.getDay() >= 1 && d.getDay() <= 5) || (tpl.rule === 'weekly' && d.getDay() === tpl.dow);
+  function ensureRecurring(keys) {
+    const today = dayKey();
+    let changed = false;
+    keys.forEach((k) => {
+      if (!k || k === 'inbox' || k < today) return;
+      state.recurring.forEach((tpl) => {
+        if (k < tpl.start || tpl.made[k] || !ruleMatches(tpl, parseKey(k))) return;
+        const maxOrder = state.tasks.filter((t) => t.date === k).reduce((m, t) => Math.max(m, t.order), -1);
+        state.tasks.push({ id: uid(), title: tpl.title, date: k, est: tpl.est, done: false, doneOn: null, order: maxOrder + 1, subs: tpl.subs.map((s) => ({ id: uid(), title: s, done: false })), focusMin: 0, project: tpl.project, recurId: tpl.id });
+        tpl.made[k] = true; changed = true;
+      });
+    });
+    if (changed) save();
+  }
+  function setRepeat(t, rule) {
+    const today = dayKey();
+    let tpl = state.recurring.find((r) => r.id === t.recurId);
+    const dropFuture = (tp) => {
+      state.tasks = state.tasks.filter((x) => !(x.recurId === tp.id && !x.done && x.date > today && x !== t));
+      Object.keys(tp.made).forEach((k) => { if (k > today && k !== t.date) delete tp.made[k]; });
+    };
+    if (rule === 'none') {
+      if (tpl) { dropFuture(tpl); state.recurring = state.recurring.filter((r) => r !== tpl); }
+      state.tasks.forEach((x) => { if (tpl && x.recurId === tpl.id) x.recurId = null; });
+      t.recurId = null;
+    } else if (tpl) {
+      dropFuture(tpl); tpl.rule = rule; tpl.dow = parseKey(t.date).getDay();
+    } else {
+      tpl = { id: uid(), title: t.title, est: t.est, project: t.project, subs: t.subs.map((s) => s.title), rule, dow: parseKey(t.date).getDay(), start: t.date, made: { [t.date]: true } };
+      state.recurring.push(tpl); t.recurId = tpl.id;
+    }
+    save();
+  }
 
   // ---------- Calendario ----------
   const tasksOn = (k) => state.tasks.filter((t) => t.date === k);
   function setCalMode(m) {
-    calMode = m; calCursor = parseKey(selected);
+    calMode = m; calCursor = selected === 'inbox' ? new Date() : parseKey(selected);
     $$('#cal-mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
     renderCal();
   }
@@ -119,21 +183,26 @@
   $('#btn-month').addEventListener('click', () => setCalMode(calMode === 'week' ? 'month' : 'week'));
   $('#cal-prev').addEventListener('click', () => { calCursor = calMode === 'week' ? addDays(calCursor, -7) : new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1); renderCal(); });
   $('#cal-next').addEventListener('click', () => { calCursor = calMode === 'week' ? addDays(calCursor, 7) : new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1); renderCal(); });
+  $('#inbox-btn').addEventListener('click', () => selectDay(selected === 'inbox' ? dayKey() : 'inbox'));
 
   function selectDay(k) {
     selected = k; openTasks.clear();
+    if (k !== 'inbox') ensureRecurring([k]);
     renderCal(); renderTasks(); renderHabits();
   }
   function renderCal() {
     const today = dayKey();
     const body = $('#cal-body');
-    $('#month-label').textContent = monthName(parseKey(selected), { month: 'short', year: 'numeric' }).replace('.', '');
+    const ref = selected === 'inbox' ? new Date() : parseKey(selected);
+    $('#month-label').textContent = monthName(ref, { month: 'short', year: 'numeric' }).replace('.', '');
+    const inboxN = state.tasks.filter((t) => !t.date && !t.done).length;
+    $('#inbox-btn').innerHTML = `📥 Sin fecha${inboxN ? ` · ${inboxN}` : ''}`;
+    $('#inbox-btn').classList.toggle('on', selected === 'inbox');
     if (calMode === 'week') {
       const mon = mondayOf(calCursor);
       const end = addDays(mon, 6);
-      $('#cal-title').textContent = mon.getMonth() === end.getMonth()
-        ? monthName(mon)
-        : `${monthName(mon, { month: 'short' })} – ${monthName(end, { month: 'short', year: 'numeric' })}`.replace(/\./g, '');
+      ensureRecurring(Array.from({ length: 7 }, (_, i) => dayKey(addDays(mon, i))));
+      $('#cal-title').textContent = mon.getMonth() === end.getMonth() ? monthName(mon) : `${monthName(mon, { month: 'short' })} – ${monthName(end, { month: 'short', year: 'numeric' })}`.replace(/\./g, '');
       body.className = 'week';
       body.innerHTML = Array.from({ length: 7 }, (_, i) => {
         const d = addDays(mon, i), k = dayKey(d);
@@ -160,87 +229,178 @@
     $$('[data-k]', body).forEach((b) => b.addEventListener('click', () => selectDay(b.dataset.k)));
   }
 
+  // ---------- Jornada laboral ----------
+  function renderWorkday() {
+    const box = $('#workday');
+    const today = dayKey();
+    if (selected === 'inbox') { box.style.display = 'none'; return; }
+    box.style.display = '';
+    const w = state.workdays[selected];
+    const s = state.settings;
+    if (selected > today) { box.innerHTML = `<span class="wd-label">Horario laboral</span><b>${s.workStart} – ${s.workEnd}</b>`; return; }
+    if (!w) {
+      box.innerHTML = selected === today
+        ? `<span class="wd-label">Jornada</span><b>Sin iniciar</b><button class="wd-btn" id="wd-start">▶ Iniciar jornada</button>`
+        : `<span class="wd-label">Jornada</span><b>No registrada</b>`;
+    } else if (!w.end) {
+      const mins = (Date.now() - w.start) / 60000;
+      box.innerHTML = `<span class="wd-label">En curso desde ${fmtClock(new Date(w.start))}</span><b>${fmtMin(mins)} trabajadas</b><button class="wd-btn dark" id="wd-end">■ Terminar jornada</button>`;
+    } else {
+      const mins = (w.end - w.start) / 60000;
+      box.innerHTML = `<span class="wd-label">Jornada ${fmtClock(new Date(w.start))} – ${fmtClock(new Date(w.end))}</span><b>${fmtMin(mins)} trabajadas</b>${selected === today ? '<button class="wd-btn" id="wd-reopen">Reanudar</button>' : ''}`;
+    }
+    const st = $('#wd-start', box), en = $('#wd-end', box), ro = $('#wd-reopen', box);
+    if (st) st.onclick = () => { state.workdays[today] = { start: Date.now(), end: null }; save(); renderWorkday(); renderTasks(); toast('Jornada iniciada. ¡Buen día! ☀︎'); };
+    if (en) en.onclick = () => { const snap = snapshot(); state.workdays[today].end = Date.now(); save(); renderWorkday(); toast('Jornada terminada. Revisa tu reporte en el menú', snap); };
+    if (ro) ro.onclick = () => { state.workdays[today].end = null; save(); renderWorkday(); };
+  }
+  setInterval(() => { const w = state.workdays[dayKey()]; if (w && !w.end && selected === dayKey()) renderWorkday(); }, 60000);
+
   // ---------- Tareas ----------
-  $('#task-est').innerHTML = EST_OPTIONS.map((m) => `<option value="${m}" ${m === 25 ? 'selected' : ''}>${m < 60 ? m + ' min' : m / 60 + ' h'}</option>`).join('');
+  $('#task-est').innerHTML = EST_OPTIONS.map((m) => `<option value="${m}" ${m === 25 ? 'selected' : ''}>${estLabel(m)}</option>`).join('');
+  function renderProjectPick() {
+    $('#proj-pick').innerHTML = [{ id: '', name: 'Sin proyecto', color: 'transparent' }, ...state.projects].map((p) =>
+      `<button type="button" class="pchip ${(state.lastProject || '') === p.id ? 'on' : ''}" data-p="${p.id}"><i style="background:${p.color}"></i>${esc(p.name)}</button>`).join('');
+    $$('#proj-pick .pchip').forEach((b) => b.onclick = () => { state.lastProject = b.dataset.p || null; save(); renderProjectPick(); });
+  }
+  function renderFilter() {
+    const used = new Set(dayTasks().map((t) => t.project).filter(Boolean));
+    const opts = [{ id: 'all', name: 'Todos' }, ...state.projects.filter((p) => used.has(p.id))];
+    if (state.filter !== 'all' && !used.has(state.filter)) state.filter = 'all';
+    $('#proj-filter').innerHTML = (selected === 'inbox' ? '' : `<button type="button" class="fchip view ${state.schedule ? 'on' : ''}" id="sched-toggle">🕘 Horario</button>`) +
+      (opts.length > 1 ? opts.map((p) =>
+      `<button type="button" class="fchip ${state.filter === p.id ? 'on' : ''}" data-f="${p.id}">${p.color ? `<i style="background:${p.color}"></i>` : ''}${esc(p.name)}</button>`).join('') : '');
+    $$('#proj-filter [data-f]').forEach((b) => b.onclick = () => { state.filter = b.dataset.f; save(); renderTasks(); });
+    const st = $('#sched-toggle'); if (st) st.onclick = () => { state.schedule = !state.schedule; save(); renderTasks(); };
+  }
   $('#task-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = $('#task-input').value.trim();
     if (!v) return;
-    const day = dayTasks();
-    const maxOrder = day.reduce((m, t) => Math.max(m, t.order), -1);
-    state.tasks.push({ id: uid(), title: v, date: selected, est: Number($('#task-est').value), done: false, doneOn: null, order: maxOrder + 1, subs: [], focusMin: 0 });
+    const date = selected === 'inbox' ? null : selected;
+    const maxOrder = dayTasks().reduce((m, t) => Math.max(m, t.order), -1);
+    state.tasks.push({ id: uid(), title: v, date, est: Number($('#task-est').value), done: false, doneOn: null, order: maxOrder + 1, subs: [], focusMin: 0, project: state.lastProject, recurId: null });
     $('#task-input').value = '';
     save(); renderTasks(); renderCal();
   });
 
-  // En el día de hoy también se muestran las tareas pendientes de días anteriores
+  // Hoy muestra también las pendientes atrasadas; la bandeja muestra las sin fecha
   function dayTasks() {
     const today = dayKey();
-    return state.tasks.filter((t) => t.date === selected || (selected === today && !t.done && t.date < today));
+    if (selected === 'inbox') return state.tasks.filter((t) => !t.date);
+    return state.tasks.filter((t) => t.date === selected || (selected === today && !t.done && t.date && t.date < today));
   }
   function dayTasksSorted() {
-    const list = dayTasks();
+    let list = dayTasks();
+    if (state.filter !== 'all') list = list.filter((t) => t.project === state.filter);
     const pend = list.filter((t) => !t.done).sort((a, b) => a.order - b.order);
     const done = list.filter((t) => t.done).sort((a, b) => a.order - b.order);
     return [...pend, ...done];
   }
+  // Hora de inicio para planificar: ahora (si es hoy) o el inicio del horario laboral
+  function planStart() {
+    const today = dayKey();
+    if (selected === today) {
+      let base = new Date();
+      const ws = atTime(today, state.settings.workStart);
+      if (!state.workdays[today] && base < ws) base = ws;
+      base.setMinutes(Math.ceil(base.getMinutes() / 5) * 5, 0, 0);
+      return base;
+    }
+    return atTime(selected, state.settings.workStart);
+  }
 
   function renderTasks() {
-    const d = parseKey(selected), today = dayKey();
-    const rel = selected === today ? 'Hoy' : selected === dayKey(addDays(new Date(), 1)) ? 'Mañana' : selected === dayKey(addDays(new Date(), -1)) ? 'Ayer' : '';
-    $('#day-title').textContent = (rel ? rel + ', ' : '') + d.toLocaleDateString('es-CL', { weekday: rel ? undefined : 'long', day: 'numeric', month: 'long' });
+    const today = dayKey();
+    const inbox = selected === 'inbox';
+    $('#habits-wrap').style.display = inbox ? 'none' : '';
+    if (inbox) $('#day-title').textContent = 'Sin fecha';
+    else {
+      const d = parseKey(selected);
+      const rel = selected === today ? 'Hoy' : selected === dayKey(addDays(new Date(), 1)) ? 'Mañana' : selected === dayKey(addDays(new Date(), -1)) ? 'Ayer' : '';
+      $('#day-title').textContent = (rel ? rel + ', ' : '') + d.toLocaleDateString('es-CL', { weekday: rel ? undefined : 'long', day: 'numeric', month: 'long' });
+    }
+    renderWorkday(); renderProjectPick(); renderFilter();
     const list = dayTasksSorted();
     const pend = list.filter((t) => !t.done);
     const totalEst = list.reduce((s, t) => s + t.est, 0);
     const pendEst = pend.reduce((s, t) => s + t.est, 0);
-    $('#day-sub').textContent = list.length ? `${list.length - pend.length} de ${list.length} completadas · total estimado ${fmtMin(totalEst)}` : 'Sin tareas para este día';
+    // Hora estimada de término
+    let endTxt = '';
+    if (!inbox && pend.length && selected >= today) {
+      const endAt = new Date(planStart().getTime() + pendEst * 60000);
+      const limit = atTime(selected, state.settings.workEnd);
+      const over = (endAt - limit) / 60000;
+      endTxt = `Terminas ~${fmtClock(endAt)}${endAt.toDateString() !== parseKey(selected).toDateString() ? ' (+1 día)' : ''}`;
+      if (over > 0) endTxt += ` · ${fmtMin(over)} sobre tu horario`;
+    }
+    $('#day-sub').textContent = inbox
+      ? (list.length ? `${pend.length} pendientes · asígnales un día cuando quieras` : 'Anota aquí ideas o tareas sin día')
+      : list.length ? `${list.length - pend.length} de ${list.length} completadas · total ${fmtMin(totalEst)}` : 'Sin tareas para este día';
     $('#day-est').textContent = pend.length ? `≈ ${fmtMin(pendEst)} restantes` : (list.length ? '¡Día completo!' : '');
     $('#day-est').className = 'chip ' + (pend.length ? 'dark' : 'sea');
-    $('#drag-hint').style.display = pend.length > 1 ? 'block' : 'none';
+    $('#day-end').textContent = endTxt;
+    $('#day-end').classList.toggle('warn', endTxt.includes('sobre'));
+    $('#drag-hint').style.display = list.length ? 'block' : 'none';
 
     const ul = $('#task-list');
-    if (!list.length) { ul.innerHTML = '<li class="empty">Agrega tu primera tarea. La primera de la lista es la de mayor prioridad.</li>'; return; }
+    if (!list.length) { ul.innerHTML = `<li class="empty">${inbox ? 'Tu bandeja está vacía.' : 'Agrega tu primera tarea. La primera de la lista es la de mayor prioridad.'}</li>`; return; }
     ul.innerHTML = '';
+    let clock = state.schedule && !inbox ? planStart() : null;
     list.forEach((t) => {
       const li = document.createElement('li');
-      li.className = 'task' + (t.done ? ' done' : '') + (openTasks.has(t.id) ? ' open' : '');
+      const proj = projectOf(t.project);
+      const tpl = state.recurring.find((r) => r.id === t.recurId);
+      li.className = 'task' + (t.done ? ' done' : '') + (openTasks.has(t.id) ? ' open' : '') + (clock ? ' timed' : '');
       li.dataset.id = t.id;
       const subsDone = t.subs.filter((s) => s.done).length;
-      const prio = t.done ? '' : pend.indexOf(t) + 1;
+      let lead = t.done ? '' : pend.indexOf(t) + 1;
+      if (clock && !t.done) { lead = fmtClock(clock); clock = new Date(clock.getTime() + t.est * 60000); }
+      const real = t.focusMin || 0;
+      const ratio = real / t.est;
       li.innerHTML = `
-        <div class="task-main">
-          <span class="prio">${prio}</span>
-          <button class="check ${t.done ? 'on' : ''}" aria-label="Completar">${CHECK_SVG}</button>
-          <div class="task-body">
-            <div class="task-title">${esc(t.title)}</div>
-            <div class="task-meta">
-              <span class="tag">${fmtMin(t.est)}</span>
-              ${t.subs.length ? `<span class="tag harbor">${subsDone}/${t.subs.length} subtareas</span>` : ''}
-              ${t.focusMin ? `<span class="tag sea">🍅 ${fmtMin(t.focusMin)}</span>` : ''}
-              ${!t.done && t.date < today ? '<span class="tag" style="color:#E0A39B">atrasada</span>' : ''}
+        <div class="swipe-bg">Borrar</div>
+        <div class="task-inner" style="--pc:${proj ? proj.color : 'transparent'}">
+          <div class="task-main">
+            <span class="prio">${lead}</span>
+            <button class="check ${t.done ? 'on' : ''}" aria-label="Completar">${CHECK_SVG}</button>
+            <div class="task-body">
+              <div class="task-title">${esc(t.title)}</div>
+              <div class="task-meta">
+                ${proj ? `<span class="tag proj"><i style="background:${proj.color}"></i>${esc(proj.name)}</span>` : ''}
+                <span class="tag">${real ? `🍅 ${fmtMin(real)} / ${fmtMin(t.est)}` : fmtMin(t.est)}</span>
+                ${t.subs.length ? `<span class="tag harbor">${subsDone}/${t.subs.length}</span>` : ''}
+                ${tpl ? `<span class="tag">↻ ${REPEAT_LABEL[tpl.rule]}</span>` : ''}
+                ${!t.done && t.date && t.date < today ? '<span class="tag late">atrasada</span>' : ''}
+              </div>
+            </div>
+            <button class="more" aria-label="Opciones">${CHEVRON}</button>
+          </div>
+          <div class="task-panel">
+            ${real ? `<div class="evr"><div class="evr-bar"><i style="width:${Math.min(100, ratio * 100)}%" class="${ratio > 1 ? 'over' : ''}"></i></div>
+              <span>Real ${fmtMin(real)} de ${fmtMin(t.est)} estimados${ratio > 1 ? ` · +${fmtMin(real - t.est)}` : ''}</span></div>` : ''}
+            <ul class="subs">${t.subs.map((s) => `
+              <li class="sub ${s.done ? 'done' : ''}" data-sid="${s.id}">
+                <button class="check ${s.done ? 'on' : ''}" aria-label="Completar subtarea">${CHECK_SVG}</button>
+                <span>${esc(s.title)}</span><button class="del" aria-label="Borrar subtarea">×</button>
+              </li>`).join('')}</ul>
+            <form class="sub-form"><input placeholder="Agregar subtarea…" maxlength="100"><button type="submit" aria-label="Agregar subtarea">+</button></form>
+            ${t.done ? '' : `<button class="pomo-btn">${TOMATO} Hacer pomodoro para esta tarea</button>`}
+            <div class="panel-grid">
+              <label>Proyecto<select class="proj-edit"><option value="">Sin proyecto</option>${state.projects.map((p) => `<option value="${p.id}" ${p.id === t.project ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+              <label>Estimado<select class="est-edit">${EST_OPTIONS.map((m) => `<option value="${m}" ${m === t.est ? 'selected' : ''}>${estLabel(m)}</option>`).join('')}</select></label>
+              <label>Día<input type="date" class="date-edit" value="${t.date || ''}"></label>
+              ${t.date ? `<label>Repetir<select class="rep-edit"><option value="none">No</option>${Object.entries(REPEAT_LABEL).map(([k, v]) => `<option value="${k}" ${tpl && tpl.rule === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
+            </div>
+            <div class="panel-actions">
+              ${t.date ? '<button class="mini to-inbox">Mover a sin fecha</button>' : ''}
+              <button class="mini danger del-task">Borrar</button>
             </div>
           </div>
-          <button class="more" aria-label="Opciones">${CHEVRON}</button>
-        </div>
-        <div class="task-panel">
-          <ul class="subs">${t.subs.map((s) => `
-            <li class="sub ${s.done ? 'done' : ''}" data-sid="${s.id}">
-              <button class="check ${s.done ? 'on' : ''}" aria-label="Completar subtarea">${CHECK_SVG}</button>
-              <span>${esc(s.title)}</span><button class="del" aria-label="Borrar subtarea">×</button>
-            </li>`).join('')}</ul>
-          <form class="sub-form"><input placeholder="Agregar subtarea…" maxlength="100"><button type="submit" aria-label="Agregar subtarea">+</button></form>
-          <div class="panel-actions">
-            ${t.done ? '' : `<button class="pomo-btn">${TOMATO} Hacer pomodoro para esta tarea</button>`}
-            <select class="est-edit" aria-label="Tiempo estimado">${EST_OPTIONS.map((m) => `<option value="${m}" ${m === t.est ? 'selected' : ''}>${m < 60 ? m + ' min' : m / 60 + ' h'}</option>`).join('')}</select>
-            <input type="date" class="date-edit" value="${t.date}" aria-label="Mover a otro día">
-            <button class="mini danger del-task">Borrar</button>
-          </div>
         </div>`;
-      // completar
-      $('.task-main > .check', li).onclick = (e) => { e.stopPropagation(); toggleTask(t, li); };
+      $('.task-main > .check', li).onclick = (e) => { e.stopPropagation(); toggleTask(t); };
       $('.more', li).onclick = (e) => { e.stopPropagation(); toggleOpen(t.id, li); };
-      $('.task-body', li).onclick = () => { if (!li.classList.contains('dragging')) toggleOpen(t.id, li); };
-      // subtareas
+      $('.task-body', li).onclick = () => { if (!li.dataset.gesture) toggleOpen(t.id, li); };
       $$('.sub', li).forEach((sl) => {
         const s = t.subs.find((x) => x.id === sl.dataset.sid);
         $('.check', sl).onclick = () => {
@@ -252,106 +412,127 @@
       });
       $('.sub-form', li).onsubmit = (e) => {
         e.preventDefault();
-        const inp = $('input', e.target); const v = inp.value.trim();
-        if (!v) return;
+        const v = $('input', e.target).value.trim(); if (!v) return;
         t.subs.push({ id: uid(), title: v, done: false }); save(); renderTasks();
         setTimeout(() => { const f = $(`[data-id="${t.id}"] .sub-form input`); if (f) f.focus(); }, 0);
       };
-      const pb = $('.pomo-btn', li);
-      if (pb) pb.onclick = () => startPomodoroFor(t);
+      const pb = $('.pomo-btn', li); if (pb) pb.onclick = () => startPomodoroFor(t);
+      $('.proj-edit', li).onchange = (e) => { t.project = e.target.value || null; save(); renderTasks(); };
       $('.est-edit', li).onchange = (e) => { t.est = Number(e.target.value); save(); renderTasks(); };
       $('.date-edit', li).onchange = (e) => {
-        if (!e.target.value) return;
-        t.date = e.target.value; save(); renderTasks(); renderCal();
-        toast('Tarea movida al ' + parseKey(t.date).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' }));
+        t.date = e.target.value || null; save(); renderTasks(); renderCal();
+        toast(t.date ? 'Tarea movida al ' + parseKey(t.date).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' }) : 'Tarea movida a sin fecha');
       };
-      $('.del-task', li).onclick = () => {
-        if (confirm(`¿Borrar "${t.title}"?`)) { state.tasks = state.tasks.filter((x) => x !== t); if (state.focusTask === t.id) state.focusTask = null; save(); renderTasks(); renderCal(); }
-      };
-      if (!t.done) enableDrag(li);
+      const rep = $('.rep-edit', li);
+      if (rep) rep.onchange = (e) => { setRepeat(t, e.target.value); renderTasks(); renderCal(); toast(e.target.value === 'none' ? 'Ya no se repite' : `Se repetirá: ${REPEAT_LABEL[e.target.value].toLowerCase()}`); };
+      const ti = $('.to-inbox', li); if (ti) ti.onclick = () => { const snap = snapshot(); t.date = null; save(); renderTasks(); renderCal(); toast('Movida a sin fecha', snap); };
+      $('.del-task', li).onclick = () => deleteTask(t);
+      enableGestures(li, t);
       ul.appendChild(li);
     });
   }
-  function toggleOpen(id, li) {
-    if (openTasks.has(id)) openTasks.delete(id); else openTasks.add(id);
-    li.classList.toggle('open');
-  }
+  function toggleOpen(id, li) { if (openTasks.has(id)) openTasks.delete(id); else openTasks.add(id); li.classList.toggle('open'); }
   function toggleTask(t) {
-    t.done = !t.done;
-    t.doneOn = t.done ? dayKey() : null;
+    const snap = snapshot();
+    t.done = !t.done; t.doneOn = t.done ? dayKey() : null;
     save();
     if (t.done) {
-      const left = tasksOn(t.date).filter((x) => !x.done).length;
-      toast(left === 0 ? '¡Terminaste todo! 🎉 Excelente día' : praise());
+      const left = dayTasks().filter((x) => !x.done).length;
+      toast(left === 0 ? '¡Terminaste todo! 🎉 Excelente día' : praise(), snap);
     }
     renderTasks(); renderCal();
   }
+  function deleteTask(t) {
+    const snap = snapshot();
+    state.tasks = state.tasks.filter((x) => x !== t);
+    if (state.focusTask === t.id) state.focusTask = null;
+    save(); renderTasks(); renderCal();
+    toast('Tarea borrada', snap);
+  }
 
-  // ---------- Arrastrar para ordenar (mantener presionado) ----------
-  function enableDrag(li) {
-    let timer = null, active = false, startY = 0, startX = 0, startTop = 0;
+  // ---------- Gestos: mantener presionado para ordenar, deslizar a la izquierda para borrar ----------
+  function enableGestures(li, t) {
+    const inner = $('.task-inner', li);
     const ul = $('#task-list');
-    const begin = (y) => {
-      active = true;
+    let timer = null, mode = null, startY = 0, startX = 0, startTop = 0, dx = 0;
+    const canDrag = !t.done;
+    const beginDrag = (y) => {
+      mode = 'drag'; li.dataset.gesture = '1';
       startY = y; startTop = li.offsetTop;
-      li.classList.add('dragging', 'lifting');
+      li.classList.add('dragging');
       if (navigator.vibrate) navigator.vibrate(15);
     };
-    const move = (y) => {
-      li.style.transform = `translateY(${(y - startY) - (li.offsetTop - startTop)}px) scale(1.02)`;
-      const siblings = $$('.task:not(.done):not(.dragging)', ul);
+    const moveDrag = (y) => {
+      const off = () => `translateY(${(y - startY) - (li.offsetTop - startTop)}px) scale(1.02)`;
+      li.style.transform = off();
       const r = li.getBoundingClientRect(); const mid = r.top + r.height / 2;
-      for (const s of siblings) {
+      for (const s of $$('.task:not(.done):not(.dragging)', ul)) {
         const sr = s.getBoundingClientRect(); const smid = sr.top + sr.height / 2;
-        const before = s.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING; // s está antes de li
-        if (before && mid < smid) { ul.insertBefore(li, s); break; }
-        if (!before && mid > smid) { ul.insertBefore(li, s.nextSibling); }
+        const sBefore = s.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING;
+        if (sBefore && mid < smid) { ul.insertBefore(li, s); break; }
+        if (!sBefore && mid > smid) ul.insertBefore(li, s.nextSibling);
       }
-      li.style.transform = `translateY(${(y - startY) - (li.offsetTop - startTop)}px) scale(1.02)`;
+      li.style.transform = off();
     };
-    const end = () => {
+    const endDrag = () => {
+      li.classList.remove('dragging'); li.style.transform = '';
+      $$('.task:not(.done)', ul).forEach((el, i) => { const x = state.tasks.find((y) => y.id === el.dataset.id); if (x) x.order = i; });
+      save(); setTimeout(renderTasks, 0);
+    };
+    const moveSwipe = (x) => {
+      dx = Math.min(0, x - startX);
+      inner.style.transform = `translateX(${dx}px)`;
+      li.classList.toggle('arm', dx < -90);
+    };
+    const endSwipe = () => {
+      inner.style.transition = 'transform .2s ease';
+      if (dx < -90) {
+        inner.style.transform = 'translateX(-110%)';
+        setTimeout(() => deleteTask(t), 180);
+      } else {
+        inner.style.transform = '';
+        setTimeout(() => { inner.style.transition = ''; li.classList.remove('swiping', 'arm'); }, 200);
+      }
+    };
+    const finish = () => {
       clearTimeout(timer);
-      if (!active) return;
-      active = false;
-      li.classList.remove('dragging', 'lifting');
-      li.style.transform = '';
-      // guardar nuevo orden
-      $$('.task:not(.done)', ul).forEach((el, i) => { const t = state.tasks.find((x) => x.id === el.dataset.id); if (t) t.order = i; });
-      save();
-      setTimeout(renderTasks, 0);
+      if (mode === 'drag') endDrag();
+      else if (mode === 'swipe') endSwipe();
+      mode = null;
+      setTimeout(() => { delete li.dataset.gesture; }, 50);
     };
     const isControl = (el) => el.closest('button, input, select, form, .task-panel');
-    // táctil
     li.addEventListener('touchstart', (e) => {
       if (isControl(e.target)) return;
-      const t = e.touches[0]; startX = t.clientX; startY = t.clientY;
-      timer = setTimeout(() => begin(startY), 380);
+      const p = e.touches[0]; startX = p.clientX; startY = p.clientY; dx = 0; mode = null;
+      if (canDrag) timer = setTimeout(() => beginDrag(startY), 380);
     }, { passive: true });
     li.addEventListener('touchmove', (e) => {
-      const t = e.touches[0];
-      if (!active) { if (Math.abs(t.clientY - startY) > 8 || Math.abs(t.clientX - startX) > 8) clearTimeout(timer); return; }
+      const p = e.touches[0];
+      const mx = p.clientX - startX, my = p.clientY - startY;
+      if (!mode) {
+        if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.3 && mx < 0) { clearTimeout(timer); mode = 'swipe'; li.dataset.gesture = '1'; li.classList.add('swiping'); }
+        else if (Math.abs(my) > 8 || Math.abs(mx) > 8) { clearTimeout(timer); return; }
+        else return;
+      }
       e.preventDefault();
-      move(t.clientY);
-      autoScroll(t.clientY);
+      if (mode === 'drag') { moveDrag(p.clientY); autoScroll(p.clientY); } else moveSwipe(p.clientX);
     }, { passive: false });
-    li.addEventListener('touchend', end);
-    li.addEventListener('touchcancel', end);
-    li.addEventListener('contextmenu', (e) => { if (active) e.preventDefault(); });
-    // mouse (computador)
+    li.addEventListener('touchend', finish);
+    li.addEventListener('touchcancel', finish);
+    // Computador: mantener presionado con el mouse para ordenar
     li.addEventListener('mousedown', (e) => {
-      if (isControl(e.target) || e.button !== 0) return;
+      if (!canDrag || isControl(e.target) || e.button !== 0) return;
       startX = e.clientX; startY = e.clientY;
-      timer = setTimeout(() => begin(startY), 300);
-      const mm = (ev) => { if (!active) { if (Math.abs(ev.clientY - startY) > 6) clearTimeout(timer); return; } ev.preventDefault(); move(ev.clientY); };
-      const mu = () => { document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); end(); };
-      document.addEventListener('mousemove', mm);
-      document.addEventListener('mouseup', mu);
+      timer = setTimeout(() => beginDrag(startY), 300);
+      const mm = (ev) => { if (mode !== 'drag') { if (Math.abs(ev.clientY - startY) > 6) clearTimeout(timer); return; } ev.preventDefault(); moveDrag(ev.clientY); };
+      const mu = () => { document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); finish(); };
+      document.addEventListener('mousemove', mm); document.addEventListener('mouseup', mu);
     });
   }
   function autoScroll(y) {
-    const edge = 80;
-    if (y < edge) window.scrollBy(0, -8);
-    else if (y > window.innerHeight - edge - 90) window.scrollBy(0, 8);
+    if (y < 80) window.scrollBy(0, -8);
+    else if (y > window.innerHeight - 170) window.scrollBy(0, 8);
   }
 
   // ---------- Hábitos ----------
@@ -374,6 +555,7 @@
   function renderHabits() {
     const wrap = $('#habit-groups');
     const today = dayKey();
+    if (selected === 'inbox') return;
     const future = selected > today;
     const doneCount = state.habits.filter((h) => h.done[selected]).length;
     $('#habit-count').textContent = state.habits.length ? `${doneCount}/${state.habits.length}` : '';
@@ -479,7 +661,7 @@
   }
   function renderFocus() {
     const today = dayKey();
-    const pending = state.tasks.filter((t) => !t.done && t.date <= today).sort((a, b) => (a.date === b.date ? a.order - b.order : a.date < b.date ? 1 : -1));
+    const pending = state.tasks.filter((t) => !t.done && (!t.date || t.date <= today)).sort((a, b) => ((a.date || '') === (b.date || '') ? a.order - b.order : (a.date || '') < (b.date || '') ? 1 : -1));
     const cur = state.tasks.find((t) => t.id === state.focusTask);
     $('#focus-pick').innerHTML = '<option value="">Sin tarea</option>' + pending.map((t) => `<option value="${t.id}" ${t.id === state.focusTask ? 'selected' : ''}>${esc(t.title)}</option>`).join('');
     $('#focus-task').innerHTML = cur ? `Trabajando en <b>${esc(cur.title)}</b>${cur.focusMin ? ` · ${fmtMin(cur.focusMin)} de foco` : ''}` : 'Elige una tarea abajo o desde la pestaña Tasks';
@@ -518,20 +700,17 @@
     $(sel).innerHTML = days.map((d, i) => `<div class="bar ${dayKey(d) === today ? 'today' : ''}"><b>${label(vals[i])}</b><i style="height:${Math.round((vals[i] / max) * 100)}%"></i>${DOW[d.getDay()]}</div>`).join('');
   }
 
+
   // ---------- Summary ----------
-  // Puntaje del día: tareas completadas, hábitos cumplidos y minutos de foco
   function dayScore(k) {
-    const ts = tasksOn(k);
-    const hs = state.habits;
-    const parts = [];
+    const ts = tasksOn(k), hs = state.habits, parts = [];
     if (ts.length) parts.push(ts.filter((t) => t.done).length / ts.length);
     if (hs.length) parts.push(hs.filter((h) => h.done[k]).length / hs.length);
     const f = state.focus[k] || 0;
     if (f) parts.push(Math.min(1, f / 100));
     if (!parts.length) return { level: 0, any: false };
     const avg = parts.reduce((a, b) => a + b, 0) / parts.length;
-    const level = avg === 0 ? 0 : avg < 0.34 ? 1 : avg < 0.67 ? 2 : avg < 1 ? 3 : 4;
-    return { level, any: true, avg };
+    return { level: avg === 0 ? 0 : avg < 0.34 ? 1 : avg < 0.67 ? 2 : avg < 1 ? 3 : 4, any: true, avg };
   }
   $('#sum-prev').addEventListener('click', () => { sumCursor = new Date(sumCursor.getFullYear(), sumCursor.getMonth() - 1, 1); renderSummary(); });
   $('#sum-next').addEventListener('click', () => { sumCursor = new Date(sumCursor.getFullYear(), sumCursor.getMonth() + 1, 1); renderSummary(); });
@@ -540,50 +719,151 @@
     const first = new Date(sumCursor.getFullYear(), sumCursor.getMonth(), 1);
     const nDays = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     $('#sum-title').textContent = monthName(first);
-    const offset = (first.getDay() + 6) % 7;
-    let html = '<span class="blank"></span>'.repeat(offset);
-    let tasksDone = 0, focusMin = 0, activeDays = 0;
+    let html = '<span class="blank"></span>'.repeat((first.getDay() + 6) % 7);
+    let tasksDone = 0, focusMin = 0, workMin = 0;
+    const monthKeys = [];
     for (let i = 1; i <= nDays; i++) {
       const k = dayKey(new Date(first.getFullYear(), first.getMonth(), i));
-      const future = k > today;
+      monthKeys.push(k);
       const sc = dayScore(k);
-      if (!future && sc.any && sc.level > 0) activeDays++;
       tasksDone += tasksOn(k).filter((t) => t.done).length;
       focusMin += state.focus[k] || 0;
-      html += `<button class="${future ? 'future' : 'l' + sc.level} ${k === today ? 'today' : ''} ${k === sumSelected ? 'sel' : ''}" data-k="${k}">${i}</button>`;
+      const w = state.workdays[k]; if (w) workMin += ((w.end || (k === today ? Date.now() : w.start)) - w.start) / 60000;
+      html += `<button class="${k > today ? 'future' : 'l' + sc.level} ${k === today ? 'today' : ''} ${k === sumSelected ? 'sel' : ''}" data-k="${k}">${i}</button>`;
     }
     $('#heat').innerHTML = html;
     $$('#heat button').forEach((b) => b.addEventListener('click', () => { sumSelected = b.dataset.k; renderSummary(); }));
     $('#month-stats').innerHTML = `
       <div class="stat"><b>${tasksDone}</b><span>tareas hechas</span></div>
       <div class="stat"><b>${fmtMin(focusMin)}</b><span>de foco</span></div>
-      <div class="stat"><b>${activeDays}</b><span>días activos</span></div>`;
+      <div class="stat"><b>${fmtMin(workMin)}</b><span>de jornada</span></div>`;
+    // Por proyecto y precisión de estimación (tareas hechas del mes)
+    const doneMonth = state.tasks.filter((t) => t.done && t.date && monthKeys.includes(t.date));
+    const byProj = state.projects.map((p) => {
+      const ts = doneMonth.filter((t) => t.project === p.id);
+      return { p, n: ts.length, min: ts.reduce((s, t) => s + (t.focusMin || t.est), 0) };
+    }).filter((x) => x.n);
+    const maxMin = Math.max(1, ...byProj.map((x) => x.min));
+    const withReal = doneMonth.filter((t) => t.focusMin);
+    const factor = withReal.length ? withReal.reduce((s, t) => s + t.focusMin, 0) / withReal.reduce((s, t) => s + t.est, 0) : null;
+    $('#proj-summary').innerHTML = `
+      <div class="card-head"><h3>Por proyecto</h3></div>
+      ${byProj.length ? byProj.map((x) => `<div class="pbar"><span><i style="background:${x.p.color}"></i>${esc(x.p.name)}</span><div><i style="width:${(x.min / maxMin) * 100}%;background:${x.p.color}"></i></div><b>${fmtMin(x.min)}</b></div>`).join('')
+        : '<p class="small muted">Aún no hay tareas completadas con proyecto este mes.</p>'}
+      <div class="card-head" style="margin-top:16px"><h3>Estimado vs real</h3></div>
+      <p class="small muted" style="margin:0">${factor == null ? 'Usa pomodoros en tus tareas para comparar el tiempo real con lo estimado.'
+        : factor > 1.05 ? `Tus tareas te toman en promedio <b>${factor.toFixed(1).replace('.', ',')}×</b> lo que estimas. Conviene estimar un poco más.`
+        : factor < 0.95 ? `Terminas en promedio en <b>${Math.round(factor * 100)}%</b> del tiempo estimado. Estimas con holgura.`
+        : 'Tus estimaciones son muy precisas. ¡Bien!'}</p>`;
     renderDayDetail(sumSelected);
   }
   function renderDayDetail(k) {
-    const d = parseKey(k);
     const ts = tasksOn(k).sort((a, b) => a.order - b.order);
-    const hs = state.habits;
-    const h = state.health[k] || {};
-    const sc = dayScore(k);
+    const hs = state.habits, h = state.health[k] || {}, sc = dayScore(k);
     $('#day-detail').innerHTML = `
-      <div class="card-head"><h3>${d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
-        <span class="chip ${sc.level >= 3 ? 'sea' : ''}">${sc.any ? Math.round(sc.avg * 100) + '%' : 'Sin datos'}</span></div>
+      <div class="card-head"><h3>${longDate(k)}</h3><span class="chip ${sc.level >= 3 ? 'sea' : ''}">${sc.any ? Math.round(sc.avg * 100) + '%' : 'Sin datos'}</span></div>
       <div class="detail-grid">
         <div><b>${ts.filter((t) => t.done).length}/${ts.length}</b><span>tareas</span></div>
         <div><b>${hs.filter((x) => x.done[k]).length}/${hs.length}</b><span>hábitos</span></div>
         <div><b>${fmtMin(state.focus[k] || 0)}</b><span>de foco</span></div>
         <div><b>${h.water || 0} 💧 · ${h.sleep != null ? h.sleep + ' h' : '—'} · ${h.mood ? moodEmoji[h.mood] : '—'}</b><span>agua · sueño · ánimo</span></div>
       </div>
-      ${ts.length ? `<ul class="detail-list">${ts.map((t) => `<li class="${t.done ? 'done' : ''}">${t.done ? '✓' : '○'} ${esc(t.title)}</li>`).join('')}</ul>` : ''}`;
+      ${ts.length ? `<ul class="detail-list">${ts.map((t) => `<li class="${t.done ? 'done' : ''}">${t.done ? '✓' : '○'} ${esc(t.title)}</li>`).join('')}</ul>` : ''}
+      <button class="mini" id="detail-report" style="margin-top:12px">Ver reporte de este día</button>`;
+    $('#detail-report').onclick = () => { reportDay = k; showTab('report'); };
+  }
+
+  // ---------- Reporte del día ----------
+  $('#rep-prev').addEventListener('click', () => { reportDay = dayKey(addDays(parseKey(reportDay), -1)); renderReport(); });
+  $('#rep-next').addEventListener('click', () => { reportDay = dayKey(addDays(parseKey(reportDay), 1)); renderReport(); });
+  function reportData(k) {
+    const today = dayKey();
+    const ts = tasksOn(k).sort((a, b) => a.order - b.order);
+    const done = ts.filter((t) => t.done), pend = ts.filter((t) => !t.done);
+    const w = state.workdays[k];
+    const workMin = w ? ((w.end || (k === today ? Date.now() : w.start)) - w.start) / 60000 : 0;
+    const h = state.health[k] || {};
+    const habitsDone = state.habits.filter((x) => x.done[k]);
+    return { ts, done, pend, w, workMin, h, habitsDone, focus: state.focus[k] || 0,
+      estDone: done.reduce((s, t) => s + t.est, 0), realDone: done.reduce((s, t) => s + (t.focusMin || 0), 0) };
+  }
+  function reportText(k) {
+    const r = reportData(k);
+    const proj = (t) => { const p = projectOf(t.project); return p ? ` [${p.name}]` : ''; };
+    const lines = [
+      `Reporte del día — ${longDate(k)}`, '',
+      `Jornada: ${r.w ? `${fmtClock(new Date(r.w.start))} – ${r.w.end ? fmtClock(new Date(r.w.end)) : 'en curso'} (${fmtMin(r.workMin)})` : 'no registrada'}`,
+      `Foco (pomodoro): ${fmtMin(r.focus)}`,
+      `Tareas: ${r.done.length} de ${r.ts.length} completadas`, '',
+      'Completadas:', ...(r.done.length ? r.done.map((t) => `  ✓ ${t.title}${proj(t)} — estimado ${fmtMin(t.est)}${t.focusMin ? `, real ${fmtMin(t.focusMin)}` : ''}`) : ['  —']), '',
+      'Pendientes:', ...(r.pend.length ? r.pend.map((t) => `  ○ ${t.title}${proj(t)} — ${fmtMin(t.est)}`) : ['  —']), '',
+      `Hábitos: ${r.habitsDone.length} de ${state.habits.length}${r.habitsDone.length ? ' (' + r.habitsDone.map((x) => x.name).join(', ') + ')' : ''}`,
+      `Salud: agua ${r.h.water || 0} vasos · sueño ${r.h.sleep != null ? r.h.sleep + ' h' : '—'} · ánimo ${r.h.mood ? moodNames[r.h.mood] : '—'}`,
+    ];
+    return lines.join('\n');
+  }
+  function renderReport() {
+    const k = reportDay, r = reportData(k);
+    $('#rep-title').textContent = longDate(k);
+    $('#rep-next').disabled = k >= dayKey();
+    const proj = (t) => { const p = projectOf(t.project); return p ? `<i class="pdot" style="background:${p.color}"></i>` : ''; };
+    $('#report-body').innerHTML = `
+      <div class="stats">
+        <div class="stat"><b>${r.w ? fmtMin(r.workMin) : '—'}</b><span>${r.w ? `${fmtClock(new Date(r.w.start))} – ${r.w.end ? fmtClock(new Date(r.w.end)) : 'ahora'}` : 'jornada'}</span></div>
+        <div class="stat"><b>${fmtMin(r.focus)}</b><span>de foco</span></div>
+        <div class="stat"><b>${r.done.length}/${r.ts.length}</b><span>tareas</span></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Completadas</h3>${r.realDone ? `<span class="chip">real ${fmtMin(r.realDone)} / est. ${fmtMin(r.estDone)}</span>` : ''}</div>
+        ${r.done.length ? `<ul class="detail-list">${r.done.map((t) => `<li>✓ ${proj(t)}${esc(t.title)}<span class="muted small" style="margin-left:auto">${t.focusMin ? fmtMin(t.focusMin) + ' / ' : ''}${fmtMin(t.est)}</span></li>`).join('')}</ul>` : '<p class="small muted">Ninguna todavía.</p>'}
+        <div class="card-head" style="margin-top:14px"><h3>Pendientes</h3></div>
+        ${r.pend.length ? `<ul class="detail-list">${r.pend.map((t) => `<li>○ ${proj(t)}${esc(t.title)}<span class="muted small" style="margin-left:auto">${fmtMin(t.est)}</span></li>`).join('')}</ul>` : '<p class="small muted">Nada pendiente. 🎉</p>'}
+      </div>
+      <div class="card">
+        <div class="detail-grid" style="margin:0">
+          <div><b>${r.habitsDone.length}/${state.habits.length}</b><span>hábitos</span></div>
+          <div><b>${r.h.water || 0} 💧 · ${r.h.sleep != null ? r.h.sleep + ' h' : '—'} · ${r.h.mood ? moodEmoji[r.h.mood] : '—'}</b><span>agua · sueño · ánimo</span></div>
+        </div>
+      </div>
+      <div class="row-center">
+        <button class="btn" id="rep-share">Compartir o enviar</button>
+        <button class="btn ghost" id="rep-copy">Copiar texto</button>
+      </div>
+      <p class="small muted" style="text-align:center;margin-top:14px">Más adelante: envío automático a tu correo cada noche (requiere crear una cuenta).</p>`;
+    $('#rep-copy').onclick = async () => { try { await navigator.clipboard.writeText(reportText(k)); toast('Reporte copiado'); } catch (e) { toast('No se pudo copiar'); } };
+    $('#rep-share').onclick = async () => {
+      const text = reportText(k);
+      if (navigator.share) { try { await navigator.share({ title: 'Reporte del día', text }); } catch (e) {} }
+      else location.href = `mailto:?subject=${encodeURIComponent('Reporte del día — ' + longDate(k))}&body=${encodeURIComponent(text)}`;
+    };
   }
 
   // ---------- Ajustes y respaldo ----------
   const dlg = $('#settings');
+  function renderProjectSettings() {
+    $('#set-projects').innerHTML = state.projects.map((p) => `<li><i style="background:${p.color}"></i><span>${esc(p.name)}</span><button type="button" class="del" data-pid="${p.id}" aria-label="Borrar proyecto">×</button></li>`).join('');
+    $$('#set-projects .del').forEach((b) => b.onclick = () => {
+      const p = projectOf(b.dataset.pid);
+      if (!confirm(`¿Borrar el proyecto "${p.name}"? Sus tareas quedan sin proyecto.`)) return;
+      state.projects = state.projects.filter((x) => x !== p);
+      state.tasks.forEach((t) => { if (t.project === p.id) t.project = null; });
+      if (state.lastProject === p.id) state.lastProject = null;
+      if (state.filter === p.id) state.filter = 'all';
+      save(); renderProjectSettings();
+    });
+  }
+  $('#add-project').addEventListener('click', () => {
+    const inp = $('#new-project'); const v = inp.value.trim(); if (!v) return;
+    const used = state.projects.map((p) => p.color);
+    const color = PROJECT_COLORS.find((c) => !used.includes(c)) || PROJECT_COLORS[state.projects.length % PROJECT_COLORS.length];
+    state.projects.push({ id: 'p-' + uid(), name: v, color });
+    inp.value = ''; save(); renderProjectSettings();
+  });
   function openSettings() {
-    $('#set-focus').value = state.settings.focusMin;
-    $('#set-break').value = state.settings.breakMin;
-    $('#set-water').value = state.settings.waterGoal;
+    const s = state.settings;
+    $('#set-focus').value = s.focusMin; $('#set-break').value = s.breakMin; $('#set-water').value = s.waterGoal;
+    $('#set-wstart').value = s.workStart; $('#set-wend').value = s.workEnd;
+    renderProjectSettings();
     dlg.showModal();
   }
   dlg.addEventListener('close', () => {
@@ -592,6 +872,8 @@
     s.focusMin = clamp($('#set-focus').value, 1, 120, s.focusMin);
     s.breakMin = clamp($('#set-break').value, 1, 60, s.breakMin);
     s.waterGoal = clamp($('#set-water').value, 1, 20, s.waterGoal);
+    if (/^\d\d:\d\d$/.test($('#set-wstart').value)) s.workStart = $('#set-wstart').value;
+    if (/^\d\d:\d\d$/.test($('#set-wend').value)) s.workEnd = $('#set-wend').value;
     if ((old.focusMin !== s.focusMin || old.breakMin !== s.breakMin) && !timer().running) setMode(timer().mode);
     save(); renderAll();
   });
@@ -613,16 +895,21 @@
   });
 
   // ---------- Inicio ----------
-  function renderAll() { renderCal(); renderTasks(); renderHabits(); renderFocus(); renderHealth(); }
+  function renderAll() {
+    renderCal(); renderTasks(); renderHabits(); renderFocus(); renderHealth();
+    if ($('#tab-summary').classList.contains('active')) renderSummary();
+    if ($('#tab-report').classList.contains('active')) renderReport();
+  }
+  ensureRecurring([dayKey()]);
   renderAll();
   showTab('tasks');
 
-  // Al volver a la app o al cambiar de día, refrescar
   let lastDay = dayKey();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     renderTimer();
-    if (dayKey() !== lastDay) { if (selected === lastDay) selected = dayKey(); lastDay = dayKey(); renderAll(); }
+    if (dayKey() !== lastDay) { if (selected === lastDay) selected = dayKey(); lastDay = dayKey(); ensureRecurring([dayKey()]); renderAll(); }
+    else renderWorkday();
   });
 
   if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

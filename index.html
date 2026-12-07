@@ -37,12 +37,14 @@
   <nav class="drawer-nav">
     <button data-go="tasks">Tareas del día</button>
     <button data-go="calendar">Calendario del mes</button>
+    <button data-go="inbox">Bandeja sin fecha</button>
     <button data-go="habits">Hábitos</button>
     <button data-go="focus">Pomodoro</button>
     <button data-go="health">Salud</button>
     <button data-go="summary">Resumen</button>
     <hr>
     <button data-go="settings">Ajustes y respaldo</button>
+    <button data-go="report" class="report-link">Reporte del día</button>
   </nav>
 </aside>
 
@@ -60,6 +62,7 @@
         </div>
       </div>
       <div id="cal-body"></div>
+      <button type="button" class="inbox-btn" id="inbox-btn">📥 Sin fecha</button>
     </div>
 
     <div class="day-head">
@@ -69,15 +72,24 @@
       </div>
       <span id="day-est" class="chip dark"></span>
     </div>
+    <p id="day-end" class="day-end"></p>
+    <div id="workday" class="workday"></div>
 
-    <form id="task-form" class="add-row">
-      <input id="task-input" placeholder="Nueva tarea…" autocomplete="off" maxlength="120">
-      <select id="task-est" aria-label="Tiempo estimado"></select>
-      <button class="add-btn" type="submit" aria-label="Agregar">+</button>
+    <form id="task-form" class="task-form">
+      <div class="add-row">
+        <input id="task-input" placeholder="Nueva tarea…" autocomplete="off" maxlength="120">
+        <select id="task-est" aria-label="Tiempo estimado"></select>
+        <button class="add-btn" type="submit" aria-label="Agregar">+</button>
+      </div>
+      <div class="chip-row" id="proj-pick"></div>
     </form>
 
+    <div class="chip-row filter" id="proj-filter"></div>
+
     <ul id="task-list" class="tasks"></ul>
-    <p class="hint muted small" id="drag-hint">Mantén presionada una tarea y arrástrala para cambiar su prioridad.</p>
+    <p class="hint muted small" id="drag-hint">Mantén presionada una tarea para cambiar su prioridad · desliza a la izquierda para borrarla</p>
+
+    <div id="habits-wrap">
 
     <div class="section-title" id="habits-anchor">
       <h2>Hábitos</h2>
@@ -93,6 +105,7 @@
       </select>
       <button class="add-btn" type="submit" aria-label="Agregar hábito">+</button>
     </form>
+    </div>
   </section>
 
   <!-- FOCUS -->
@@ -166,7 +179,18 @@
       <div class="legend small muted">Menos <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> Más</div>
     </div>
     <div class="stats" id="month-stats"></div>
+    <div class="card" id="proj-summary"></div>
     <div class="card" id="day-detail"></div>
+  </section>
+
+  <!-- REPORTE -->
+  <section id="tab-report" class="tab">
+    <div class="card rep-nav">
+      <button class="ghost-ic" id="rep-prev" aria-label="Día anterior">‹</button>
+      <span id="rep-title"></span>
+      <button class="ghost-ic" id="rep-next" aria-label="Día siguiente">›</button>
+    </div>
+    <div id="report-body"></div>
   </section>
 </main>
 
@@ -193,6 +217,14 @@
     <label>Minutos de foco <input type="number" id="set-focus" min="1" max="120"></label>
     <label>Minutos de descanso <input type="number" id="set-break" min="1" max="60"></label>
     <label>Meta de agua (vasos) <input type="number" id="set-water" min="1" max="20"></label>
+    <hr>
+    <h3>Horario laboral</h3>
+    <label>Inicio <input type="time" id="set-wstart"></label>
+    <label>Término <input type="time" id="set-wend"></label>
+    <hr>
+    <h3>Proyectos</h3>
+    <ul id="set-projects" class="set-projects"></ul>
+    <div class="sub-form"><input id="new-project" placeholder="Nuevo proyecto…" maxlength="30"><button type="button" id="add-project" aria-label="Agregar proyecto">+</button></div>
     <hr>
     <p class="small muted">Tus datos se guardan solo en este teléfono. Haz un respaldo de vez en cuando.</p>
     <div class="row-center">
