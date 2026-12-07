@@ -1,8 +1,8 @@
-# Delta Tasks
+# Phi Tasks
 
-<img src="icons/logo.svg" width="96" alt="Ícono de Delta Tasks">
+<img src="icons/logo.svg" width="96" alt="Ícono de Phi Tasks">
 
-Parte de la línea de apps **Delta** de matinavea-lab. El símbolo es un porfiroclasto tipo delta: un clasto con colas que indican el sentido del movimiento, como la app indica hacia dónde avanza tu día.
+Parte de las apps de matinavea-lab, nombradas por tipos de porfiroclasto. El símbolo es un porfiroclasto tipo phi: un clasto sin colas, con la foliación rodeándolo de forma simétrica; un centro estable en medio del flujo del día.
 
 App web instalable (PWA) para iPhone, con tema oscuro y cuatro pestañas:
 

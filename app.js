@@ -1,4 +1,4 @@
-// Delta Tasks — app de salud y productividad (PWA). Datos guardados en localStorage.
+// Phi Tasks — app de salud y productividad (PWA). Datos guardados en localStorage.
 (() => {
   'use strict';
   const KEY = 'dia-app-v1';
@@ -801,9 +801,9 @@
     const stamp = (d) => `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}T${z(d.getHours())}${z(d.getMinutes())}00`;
     const end = new Date(start.getTime() + 10 * 60000);
     const icsText = (s) => s.replace(/[\\;,]/g, (c) => '\\' + c);
-    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Delta Tasks//ES', 'BEGIN:VEVENT',
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Phi Tasks//ES', 'BEGIN:VEVENT',
       `UID:${uid()}@delta-tasks`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, rrule,
-      `SUMMARY:${icsText('Hábito: ' + h.name)}`, 'DESCRIPTION:Recordatorio de Delta Tasks',
+      `SUMMARY:${icsText('Hábito: ' + h.name)}`, 'DESCRIPTION:Recordatorio de Phi Tasks',
       'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(h.name)}`, 'TRIGGER:PT0M', 'END:VALARM',
       'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     const a = document.createElement('a');
@@ -823,7 +823,7 @@
       const late = (now - atTime(k, h.remind)) / 60000; if (late > 90) return;
       state.reminded[key] = true; save();
       toast(`⏰ ${h.name}`);
-      try { if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then((r) => r.showNotification('Delta Tasks', { body: `Recordatorio: ${h.name}`, icon: 'icons/icon-192.png', tag: key })); } catch (e) {}
+      try { if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then((r) => r.showNotification('Phi Tasks', { body: `Recordatorio: ${h.name}`, icon: 'icons/icon-192.png', tag: key })); } catch (e) {}
     });
     Object.keys(state.reminded).forEach((key) => { if (!key.endsWith(k)) delete state.reminded[key]; });
   }
@@ -878,7 +878,7 @@
     $('#ring').style.strokeDashoffset = RING * (1 - ms / durationOf(timer().mode));
     $('#timer-start').textContent = timer().running ? 'Pausar' : (ms < durationOf(timer().mode) ? 'Seguir' : 'Iniciar');
     $$('#mode-seg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === timer().mode));
-    document.title = timer().running ? `${$('#timer').textContent} · Delta` : 'Delta Tasks';
+    document.title = timer().running ? `${$('#timer').textContent} · Phi` : 'Phi Tasks';
     clearInterval(tick);
     if (timer().running) tick = setInterval(renderTimer, 500);
   }
@@ -1437,7 +1437,7 @@
     let body = '';
     if (step === 'welcome') body = `
       <img src="icons/icon-192.png" class="ob-logo" alt="">
-      <h2>${ob.editing ? 'Tu perfil' : 'Bienvenido a Delta Tasks'}</h2>
+      <h2>${ob.editing ? 'Tu perfil' : 'Bienvenido a Phi Tasks'}</h2>
       <p class="ob-sub">${ob.editing ? 'Ajusta la app a cómo trabajas.' : 'Organiza tus tareas, tu foco y tu salud en un solo lugar. Te haré unas preguntas rápidas para adaptarla a ti.'}</p>
       <label class="ob-label">¿Cómo te llamas?</label>
       <input id="ob-name" class="ob-input" placeholder="Tu nombre" maxlength="30" value="${esc(ob.name)}" autocomplete="given-name">`;
