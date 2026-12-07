@@ -245,15 +245,24 @@
     box.style.display = '';
     const w = state.workdays[selected];
     const st = state.settings;
-    const hours = `<button type="button" class="wd-hours" id="wd-hours" aria-label="Editar horario laboral">${st.workStart}–${st.workEnd} <span>✎</span></button>`;
-    let info = '', action = '';
     const isWorkDay = st.workDays.includes(parseKey(selected).getDay());
-    if (!w && !isWorkDay) { info = 'Día libre'; action = selected === today ? '<button type="button" class="wd-act muted" id="wd-start">Trabajar igual</button>' : ''; }
-    else if (selected > today || (!w && selected < today)) info = selected > today ? 'Horario laboral' : 'Jornada no registrada';
-    else if (!w) { info = 'Jornada'; action = '<button type="button" class="wd-act" id="wd-start">Iniciar</button>'; }
-    else if (!w.end) { info = `Desde ${fmtClock(new Date(w.start))} · <b>${fmtShort((Date.now() - w.start) / 60000)}</b>`; action = '<button type="button" class="wd-act" id="wd-end">Terminar</button>'; }
-    else { info = `${fmtClock(new Date(w.start))}–${fmtClock(new Date(w.end))} · <b>${fmtShort((w.end - w.start) / 60000)}</b>`; action = selected === today ? '<button type="button" class="wd-act muted" id="wd-reopen">Reanudar</button>' : ''; }
-    box.innerHTML = `<span class="wd-ic">◷</span><span class="wd-info">${info}</span>${!w && !isWorkDay ? '' : hours}${action}`;
+    const plan = Math.max(1, (atTime(today, st.workEnd) - atTime(today, st.workStart)) / 60000);
+    const schedule = `<button type="button" class="wd-hours" id="wd-hours" aria-label="Editar horario laboral">Horario ${st.workStart}–${st.workEnd} <span>✎</span></button>`;
+    let title = '', detail = '', action = '', mins = null;
+    if (w) {
+      mins = ((w.end || Date.now()) - w.start) / 60000;
+      if (!w.end) { title = `Trabajando · ${fmtMin(mins)}`; detail = `Desde las ${fmtClock(new Date(w.start))}`; action = '<button type="button" class="wd-act" id="wd-end">Terminar</button>'; }
+      else { title = `Trabajaste ${fmtMin(mins)}`; detail = `${fmtClock(new Date(w.start))} → ${fmtClock(new Date(w.end))}`; if (selected === today) action = '<button type="button" class="wd-act muted" id="wd-reopen">Reanudar</button>'; }
+    } else if (!isWorkDay) { title = 'Día libre'; if (selected === today) action = '<button type="button" class="wd-act muted" id="wd-start">Trabajar igual</button>'; }
+    else if (selected > today) title = 'Jornada laboral';
+    else if (selected < today) title = 'Jornada no registrada';
+    else { title = 'Jornada laboral'; action = '<button type="button" class="wd-act" id="wd-start">Iniciar</button>'; }
+    const pct = mins == null ? 0 : Math.min(100, (mins / plan) * 100);
+    const over = mins != null && mins > plan;
+    box.innerHTML = `
+      <div class="wd-top"><span class="wd-title">${title}</span>${action}</div>
+      ${mins != null ? `<div class="wd-bar ${over ? 'over' : ''}" title="${Math.round((mins / plan) * 100)}% de tu horario"><i style="width:${pct}%"></i></div>` : ''}
+      <div class="wd-sub">${detail ? `<span>${detail}</span><span class="dot">·</span>` : ''}${!w && !isWorkDay ? '' : schedule}</div>`;
     const a = $('#wd-start', box), e = $('#wd-end', box), r = $('#wd-reopen', box), h = $('#wd-hours', box);
     if (a) a.onclick = () => { state.workdays[today] = { start: Date.now(), end: null }; save(); renderWorkday(); renderTasks(); toast('Jornada iniciada. ¡Buen día! ☀︎'); };
     if (e) e.onclick = () => { const snap = snapshot(); state.workdays[today].end = Date.now(); save(); renderWorkday(); toast('Jornada terminada. Tu reporte está en el menú', snap); };
