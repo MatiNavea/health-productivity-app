@@ -176,10 +176,8 @@
   const tasksOn = (k) => state.tasks.filter((t) => t.date === k);
   function setCalMode(m) {
     calMode = m; calCursor = selected === 'inbox' ? new Date() : parseKey(selected);
-    $$('#cal-mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
     renderCal();
   }
-  $$('#cal-mode button').forEach((b) => b.addEventListener('click', () => setCalMode(b.dataset.mode)));
   $('#btn-month').addEventListener('click', () => setCalMode(calMode === 'week' ? 'month' : 'week'));
   $('#cal-prev').addEventListener('click', () => { calCursor = calMode === 'week' ? addDays(calCursor, -7) : new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1); renderCal(); });
   $('#cal-next').addEventListener('click', () => { calCursor = calMode === 'week' ? addDays(calCursor, 7) : new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1); renderCal(); });
@@ -194,9 +192,9 @@
     const today = dayKey();
     const body = $('#cal-body');
     const ref = selected === 'inbox' ? new Date() : parseKey(selected);
-    $('#month-label').textContent = monthName(ref, { month: 'short', year: 'numeric' }).replace('.', '');
+    $('#month-label').textContent = calMode === 'week' ? 'Ver mes' : 'Ver semana';
     const inboxN = state.tasks.filter((t) => !t.date && !t.done).length;
-    $('#inbox-btn').innerHTML = `📥 Sin fecha${inboxN ? ` · ${inboxN}` : ''}`;
+    $('#inbox-btn').innerHTML = selected === 'inbox' ? '← Volver al día' : `Sin fecha${inboxN ? ` (${inboxN})` : ''}`;
     $('#inbox-btn').classList.toggle('on', selected === 'inbox');
     if (calMode === 'week') {
       const mon = mondayOf(calCursor);
@@ -236,43 +234,53 @@
     if (selected === 'inbox') { box.style.display = 'none'; return; }
     box.style.display = '';
     const w = state.workdays[selected];
-    const s = state.settings;
-    if (selected > today) { box.innerHTML = `<span class="wd-label">Horario laboral</span><b>${s.workStart} – ${s.workEnd}</b>`; return; }
-    if (!w) {
-      box.innerHTML = selected === today
-        ? `<span class="wd-label">Jornada</span><b>Sin iniciar</b><button class="wd-btn" id="wd-start">▶ Iniciar jornada</button>`
-        : `<span class="wd-label">Jornada</span><b>No registrada</b>`;
-    } else if (!w.end) {
-      const mins = (Date.now() - w.start) / 60000;
-      box.innerHTML = `<span class="wd-label">En curso desde ${fmtClock(new Date(w.start))}</span><b>${fmtMin(mins)} trabajadas</b><button class="wd-btn dark" id="wd-end">■ Terminar jornada</button>`;
-    } else {
-      const mins = (w.end - w.start) / 60000;
-      box.innerHTML = `<span class="wd-label">Jornada ${fmtClock(new Date(w.start))} – ${fmtClock(new Date(w.end))}</span><b>${fmtMin(mins)} trabajadas</b>${selected === today ? '<button class="wd-btn" id="wd-reopen">Reanudar</button>' : ''}`;
-    }
-    const st = $('#wd-start', box), en = $('#wd-end', box), ro = $('#wd-reopen', box);
-    if (st) st.onclick = () => { state.workdays[today] = { start: Date.now(), end: null }; save(); renderWorkday(); renderTasks(); toast('Jornada iniciada. ¡Buen día! ☀︎'); };
-    if (en) en.onclick = () => { const snap = snapshot(); state.workdays[today].end = Date.now(); save(); renderWorkday(); toast('Jornada terminada. Revisa tu reporte en el menú', snap); };
-    if (ro) ro.onclick = () => { state.workdays[today].end = null; save(); renderWorkday(); };
+    const st = state.settings;
+    const hours = `<button type="button" class="wd-hours" id="wd-hours" aria-label="Editar horario laboral">${st.workStart}–${st.workEnd} <span>✎</span></button>`;
+    let info = '', action = '';
+    if (selected > today || (!w && selected < today)) info = selected > today ? 'Horario laboral' : 'Jornada no registrada';
+    else if (!w) { info = 'Jornada'; action = '<button type="button" class="wd-act" id="wd-start">Iniciar</button>'; }
+    else if (!w.end) { info = `Desde ${fmtClock(new Date(w.start))} · <b>${fmtMin((Date.now() - w.start) / 60000)}</b>`; action = '<button type="button" class="wd-act" id="wd-end">Terminar</button>'; }
+    else { info = `${fmtClock(new Date(w.start))}–${fmtClock(new Date(w.end))} · <b>${fmtMin((w.end - w.start) / 60000)}</b>`; action = selected === today ? '<button type="button" class="wd-act muted" id="wd-reopen">Reanudar</button>' : ''; }
+    box.innerHTML = `<span class="wd-ic">◷</span><span class="wd-info">${info}</span>${hours}${action}`;
+    const a = $('#wd-start', box), e = $('#wd-end', box), r = $('#wd-reopen', box), h = $('#wd-hours', box);
+    if (a) a.onclick = () => { state.workdays[today] = { start: Date.now(), end: null }; save(); renderWorkday(); renderTasks(); toast('Jornada iniciada. ¡Buen día! ☀︎'); };
+    if (e) e.onclick = () => { const snap = snapshot(); state.workdays[today].end = Date.now(); save(); renderWorkday(); toast('Jornada terminada. Tu reporte está en el menú', snap); };
+    if (r) r.onclick = () => { state.workdays[today].end = null; save(); renderWorkday(); };
+    if (h) h.onclick = openHours;
   }
+  const hoursDlg = $('#hours');
+  function openHours() { $('#h-start').value = state.settings.workStart; $('#h-end').value = state.settings.workEnd; hoursDlg.showModal(); }
+  hoursDlg.addEventListener('close', () => {
+    if (hoursDlg.returnValue !== 'save') return;
+    if (/^\d\d:\d\d$/.test($('#h-start').value)) state.settings.workStart = $('#h-start').value;
+    if (/^\d\d:\d\d$/.test($('#h-end').value)) state.settings.workEnd = $('#h-end').value;
+    save(); renderTasks(); toast('Horario laboral actualizado');
+  });
   setInterval(() => { const w = state.workdays[dayKey()]; if (w && !w.end && selected === dayKey()) renderWorkday(); }, 60000);
 
   // ---------- Tareas ----------
   $('#task-est').innerHTML = EST_OPTIONS.map((m) => `<option value="${m}" ${m === 25 ? 'selected' : ''}>${estLabel(m)}</option>`).join('');
   function renderProjectPick() {
     $('#proj-pick').innerHTML = [{ id: '', name: 'Sin proyecto', color: 'transparent' }, ...state.projects].map((p) =>
-      `<button type="button" class="pchip ${(state.lastProject || '') === p.id ? 'on' : ''}" data-p="${p.id}"><i style="background:${p.color}"></i>${esc(p.name)}</button>`).join('');
-    $$('#proj-pick .pchip').forEach((b) => b.onclick = () => { state.lastProject = b.dataset.p || null; save(); renderProjectPick(); });
+      `<button type="button" class="pchip ${(state.lastProject || '') === p.id ? 'on' : ''}" data-p="${p.id}">${p.id ? `<i style="background:${p.color}"></i>` : ''}${esc(p.name)}</button>`).join('');
+    $$('#proj-pick .pchip').forEach((b) => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { state.lastProject = b.dataset.p || null; save(); renderProjectPick(); $('#task-input').focus(); }; });
   }
   function renderFilter() {
     const used = new Set(dayTasks().map((t) => t.project).filter(Boolean));
     const opts = [{ id: 'all', name: 'Todos' }, ...state.projects.filter((p) => used.has(p.id))];
     if (state.filter !== 'all' && !used.has(state.filter)) state.filter = 'all';
-    $('#proj-filter').innerHTML = (selected === 'inbox' ? '' : `<button type="button" class="fchip view ${state.schedule ? 'on' : ''}" id="sched-toggle">🕘 Horario</button>`) +
-      (opts.length > 1 ? opts.map((p) =>
-      `<button type="button" class="fchip ${state.filter === p.id ? 'on' : ''}" data-f="${p.id}">${p.color ? `<i style="background:${p.color}"></i>` : ''}${esc(p.name)}</button>`).join('') : '');
+    $('#proj-filter').innerHTML = (opts.length > 1 ? opts.map((p) =>
+      `<button type="button" class="ftab ${state.filter === p.id ? 'on' : ''}" data-f="${p.id}">${esc(p.name)}</button>`).join('') : '<span></span>') +
+      (selected === 'inbox' || selected < dayKey() || !dayTasks().some((t) => !t.done) ? '' : `<button type="button" class="ftab hours ${state.schedule ? 'on' : ''}" id="sched-toggle">${state.schedule ? 'Ocultar horas' : 'Ver horas'}</button>`);
+    if ($('#proj-filter').children.length === 1 && !$('#proj-filter').firstElementChild.textContent) $('#proj-filter').innerHTML = '';
     $$('#proj-filter [data-f]').forEach((b) => b.onclick = () => { state.filter = b.dataset.f; save(); renderTasks(); });
-    const st = $('#sched-toggle'); if (st) st.onclick = () => { state.schedule = !state.schedule; save(); renderTasks(); };
+    const st = $('#sched-toggle'); if (st) st.onclick = () => { state.schedule = !state.schedule; save(); renderTasks(); if (state.schedule) toast('Cada tarea muestra a qué hora la empezarías'); };
   }
+  const tf = $('#task-form');
+  const showOpts = () => tf.classList.toggle('typing', document.activeElement === $('#task-input') || $('#task-input').value.trim() !== '');
+  $('#task-input').addEventListener('focus', showOpts);
+  $('#task-input').addEventListener('input', showOpts);
+  $('#task-input').addEventListener('blur', () => setTimeout(showOpts, 150));
   $('#task-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = $('#task-input').value.trim();
@@ -282,6 +290,7 @@
     state.tasks.push({ id: uid(), title: v, date, est: Number($('#task-est').value), done: false, doneOn: null, order: maxOrder + 1, subs: [], focusMin: 0, project: state.lastProject, recurId: null });
     $('#task-input').value = '';
     save(); renderTasks(); renderCal();
+    $('#task-input').focus(); showOpts();
   });
 
   // Hoy muestra también las pendientes atrasadas; la bandeja muestra las sin fecha
@@ -336,12 +345,13 @@
     }
     $('#day-sub').textContent = inbox
       ? (list.length ? `${pend.length} pendientes · asígnales un día cuando quieras` : 'Anota aquí ideas o tareas sin día')
-      : list.length ? `${list.length - pend.length} de ${list.length} completadas · total ${fmtMin(totalEst)}` : 'Sin tareas para este día';
-    $('#day-est').textContent = pend.length ? `≈ ${fmtMin(pendEst)} restantes` : (list.length ? '¡Día completo!' : '');
-    $('#day-est').className = 'chip ' + (pend.length ? 'dark' : 'sea');
+      : !list.length ? 'Sin tareas para este día'
+      : pend.length ? `${list.length - pend.length} de ${list.length} hechas · quedan ≈ ${fmtMin(pendEst)}` : `¡Día completo! ${list.length} de ${list.length} hechas`;
+    void totalEst;
     $('#day-end').textContent = endTxt;
     $('#day-end').classList.toggle('warn', endTxt.includes('sobre'));
-    $('#drag-hint').style.display = list.length ? 'block' : 'none';
+    $('#drag-hint').style.display = list.length && !state.hintSeen ? 'block' : 'none';
+    $('#sched-note').style.display = state.schedule && !inbox && pend.length ? 'block' : 'none';
 
     const ul = $('#task-list');
     if (!list.length) { ul.innerHTML = `<li class="empty">${inbox ? 'Tu bandeja está vacía.' : 'Agrega tu primera tarea. La primera de la lista es la de mayor prioridad.'}</li>`; return; }
@@ -366,13 +376,13 @@
             <button class="check ${t.done ? 'on' : ''}" aria-label="Completar">${CHECK_SVG}</button>
             <div class="task-body">
               <div class="task-title">${esc(t.title)}</div>
-              <div class="task-meta">
-                ${proj ? `<span class="tag proj"><i style="background:${proj.color}"></i>${esc(proj.name)}</span>` : ''}
-                <span class="tag">${real ? `🍅 ${fmtMin(real)} / ${fmtMin(t.est)}` : fmtMin(t.est)}</span>
-                ${t.subs.length ? `<span class="tag harbor">${subsDone}/${t.subs.length}</span>` : ''}
-                ${tpl ? `<span class="tag">↻ ${REPEAT_LABEL[tpl.rule]}</span>` : ''}
-                ${!t.done && t.date && t.date < today ? '<span class="tag late">atrasada</span>' : ''}
-              </div>
+              <div class="task-meta">${[
+                proj ? `<span class="m-proj"><i style="background:${proj.color}"></i>${esc(proj.name)}</span>` : '',
+                `<span>${real ? `🍅 ${fmtMin(real)} de ${fmtMin(t.est)}` : fmtMin(t.est)}</span>`,
+                t.subs.length ? `<span>${subsDone}/${t.subs.length} subtareas</span>` : '',
+                tpl ? `<span>↻ ${REPEAT_LABEL[tpl.rule].toLowerCase()}</span>` : '',
+                !t.done && t.date && t.date < today ? '<span class="late">atrasada</span>' : '',
+              ].filter(Boolean).join('<span class="sep">·</span>')}</div>
             </div>
             <button class="more" aria-label="Opciones">${CHEVRON}</button>
           </div>
@@ -477,7 +487,7 @@
     const endDrag = () => {
       li.classList.remove('dragging'); li.style.transform = '';
       $$('.task:not(.done)', ul).forEach((el, i) => { const x = state.tasks.find((y) => y.id === el.dataset.id); if (x) x.order = i; });
-      save(); setTimeout(renderTasks, 0);
+      state.hintSeen = true; save(); setTimeout(renderTasks, 0);
     };
     const moveSwipe = (x) => {
       dx = Math.min(0, x - startX);
@@ -488,7 +498,7 @@
       inner.style.transition = 'transform .2s ease';
       if (dx < -90) {
         inner.style.transform = 'translateX(-110%)';
-        setTimeout(() => deleteTask(t), 180);
+        state.hintSeen = true; setTimeout(() => deleteTask(t), 180);
       } else {
         inner.style.transform = '';
         setTimeout(() => { inner.style.transition = ''; li.classList.remove('swiping', 'arm'); }, 200);
@@ -538,6 +548,11 @@
   // ---------- Hábitos ----------
   const GROUPS = { morning: 'Mañana', afternoon: 'Tarde', evening: 'Noche' };
   const GROUP_IC = { morning: '☀︎', afternoon: '◐', evening: '☾' };
+  const hf = $('#habit-form');
+  const showHOpts = () => hf.classList.toggle('typing', document.activeElement === $('#habit-input') || $('#habit-input').value.trim() !== '');
+  $('#habit-input').addEventListener('focus', showHOpts);
+  $('#habit-input').addEventListener('input', showHOpts);
+  $('#habit-input').addEventListener('blur', () => setTimeout(showHOpts, 200));
   $('#habit-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = $('#habit-input').value.trim();
@@ -558,7 +573,7 @@
     if (selected === 'inbox') return;
     const future = selected > today;
     const doneCount = state.habits.filter((h) => h.done[selected]).length;
-    $('#habit-count').textContent = state.habits.length ? `${doneCount}/${state.habits.length}` : '';
+    $('#habit-count').textContent = state.habits.length ? `${doneCount} de ${state.habits.length}` : '';
     if (!state.habits.length) { wrap.innerHTML = '<div class="empty">Agrega hábitos que quieras repetir. Se reinician cada día y llevan tu racha.</div>'; return; }
     wrap.innerHTML = '';
     Object.keys(GROUPS).forEach((g) => {

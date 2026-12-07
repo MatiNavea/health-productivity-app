@@ -23,7 +23,7 @@
   <h1 id="title">Tasks</h1>
   <button id="btn-month" class="pill-btn" aria-label="Cambiar vista del calendario">
     <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
-    <span id="month-label"></span>
+    <span id="month-label">Ver mes</span>
   </button>
 </header>
 
@@ -56,10 +56,6 @@
         <button class="ghost-ic" id="cal-prev" aria-label="Anterior">‹</button>
         <span id="cal-title"></span>
         <button class="ghost-ic" id="cal-next" aria-label="Siguiente">›</button>
-        <div class="seg small" id="cal-mode">
-          <button data-mode="week" class="on">Semana</button>
-          <button data-mode="month">Mes</button>
-        </div>
       </div>
       <div id="cal-body"></div>
       <button type="button" class="inbox-btn" id="inbox-btn">📥 Sin fecha</button>
@@ -70,7 +66,6 @@
         <h2 id="day-title"></h2>
         <p id="day-sub" class="muted small"></p>
       </div>
-      <span id="day-est" class="chip dark"></span>
     </div>
     <p id="day-end" class="day-end"></p>
     <div id="workday" class="workday"></div>
@@ -79,7 +74,7 @@
       <div class="add-row">
         <input id="task-input" placeholder="Nueva tarea…" autocomplete="off" maxlength="120">
         <select id="task-est" aria-label="Tiempo estimado"></select>
-        <button class="add-btn" type="submit" aria-label="Agregar">+</button>
+        <button class="add-btn" type="submit" aria-label="Agregar" onmousedown="event.preventDefault()">+</button>
       </div>
       <div class="chip-row" id="proj-pick"></div>
     </form>
@@ -87,13 +82,15 @@
     <div class="chip-row filter" id="proj-filter"></div>
 
     <ul id="task-list" class="tasks"></ul>
-    <p class="hint muted small" id="drag-hint">Mantén presionada una tarea para cambiar su prioridad · desliza a la izquierda para borrarla</p>
+    <p class="hint muted small" id="drag-hint">Consejo: mantén presionada una tarea para cambiar su prioridad, o deslízala a la izquierda para borrarla.</p>
 
     <div id="habits-wrap">
 
+    <p class="hint muted small" id="sched-note">Las horas se calculan desde ahora (o desde tu inicio de jornada) sumando el tiempo estimado de cada tarea, en el orden de la lista.</p>
+
     <div class="section-title" id="habits-anchor">
       <h2>Hábitos</h2>
-      <span id="habit-count" class="chip"></span>
+      <span id="habit-count" class="count"></span>
     </div>
     <div id="habit-groups"></div>
     <form id="habit-form" class="add-row">
@@ -210,6 +207,16 @@
 </nav>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<dialog id="hours">
+  <form method="dialog" class="settings">
+    <h2>Horario laboral</h2>
+    <p class="small muted" style="margin:0">Se usa para calcular a qué hora terminarías tus tareas y avisarte si te pasas.</p>
+    <label>Inicio <input type="time" id="h-start"></label>
+    <label>Término <input type="time" id="h-end"></label>
+    <div class="row-end" style="gap:8px"><button class="btn ghost" value="cancel">Cancelar</button><button class="btn" value="save">Guardar</button></div>
+  </form>
+</dialog>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
