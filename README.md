@@ -1,13 +1,17 @@
 # Día — Salud y productividad
 
-App web instalable (PWA) para iPhone, con cuatro módulos:
+App web instalable (PWA) para iPhone, con tema oscuro y cuatro pestañas:
 
-- **Tareas del día**: las pendientes se mantienen visibles hasta que las completes.
-- **Hábitos diarios**: checklist con racha de días seguidos 🔥.
-- **Pomodoro / foco**: temporizador de foco y descanso, más un registro de minutos por día.
-- **Salud**: agua, horas de sueño y ánimo, con gráficos de los últimos 7 días.
+- **Tasks**: calendario semanal o mensual; tareas por día con subtareas, tiempo estimado y prioridad (mantén presionada una tarea y arrástrala para reordenarla); botón "Hacer pomodoro para esta tarea"; mensajes de ánimo al completar; hábitos por momento del día (mañana, tarde, noche) con racha y registro de 14 días.
+- **Focus**: pomodoro asociado a una tarea, con registro de minutos de foco por tarea y por día.
+- **Health**: agua, sueño y ánimo, con gráficos de los últimos 7 días.
+- **Summary**: calendario del mes en que cada día se colorea según cuánto cumpliste (tareas, hábitos y foco), más el detalle de cada día.
 
-Los datos se guardan solo en el teléfono (localStorage). Desde Ajustes ⚙︎ puedes exportar e importar un respaldo en JSON.
+Desde el menú lateral (☰ o deslizando desde el borde izquierdo) se accede a todas las secciones y a los ajustes.
+
+Paleta: Pearl `#F6F2EF`, Harbor `#B0C0CC`, Midnight `#363E4F`, Santorini `#D9DFE3`, Sea Green `#8EA39D`.
+
+Los datos se guardan solo en el teléfono (localStorage). Desde Ajustes puedes exportar e importar un respaldo en JSON.
 
 ## Publicar con GitHub Pages
 
@@ -23,7 +27,7 @@ Los datos se guardan solo en el teléfono (localStorage). Desde Ajustes ⚙︎ p
 
 ## Actualizar
 
-Edita los archivos y súbelos. Si el iPhone sigue mostrando la versión anterior, cambia `CACHE = 'dia-v1'` por `'dia-v2'` en `sw.js`.
+Edita los archivos y súbelos. Si el iPhone sigue mostrando la versión anterior, sube el número en `CACHE = 'dia-v2'` en `sw.js`.
 
 ## Estructura
 

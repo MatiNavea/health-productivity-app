@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#1B2029">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,44 +15,94 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
 <header class="top">
-  <div>
-    <h1 id="title">Hoy</h1>
-    <p id="date" class="muted"></p>
-  </div>
-  <button id="btn-settings" class="icon-btn" aria-label="Ajustes">⚙︎</button>
+  <button id="btn-menu" class="round" aria-label="Menú">
+    <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+  </button>
+  <h1 id="title">Tasks</h1>
+  <button id="btn-month" class="pill-btn" aria-label="Cambiar vista del calendario">
+    <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+    <span id="month-label"></span>
+  </button>
 </header>
 
+<!-- Menú lateral -->
+<div id="scrim" class="scrim"></div>
+<aside id="drawer" class="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <img src="icons/icon-192.png" alt="" width="40" height="40">
+    <div><b>Día</b><span>Salud y productividad</span></div>
+  </div>
+  <nav class="drawer-nav">
+    <button data-go="tasks">Tareas del día</button>
+    <button data-go="calendar">Calendario del mes</button>
+    <button data-go="habits">Hábitos</button>
+    <button data-go="focus">Pomodoro</button>
+    <button data-go="health">Salud</button>
+    <button data-go="summary">Resumen</button>
+    <hr>
+    <button data-go="settings">Ajustes y respaldo</button>
+  </nav>
+</aside>
+
 <main>
-  <!-- HOY -->
-  <section id="tab-hoy" class="tab active">
-    <div class="card">
-      <div class="card-head"><h2>Tareas</h2><span id="task-count" class="pill"></span></div>
-      <form id="task-form" class="row">
-        <input id="task-input" placeholder="Nueva tarea…" autocomplete="off" maxlength="120">
-        <button class="btn" type="submit">+</button>
-      </form>
-      <ul id="task-list" class="list"></ul>
-      <button id="clear-done" class="link">Borrar completadas</button>
+  <!-- TASKS -->
+  <section id="tab-tasks" class="tab active">
+    <div class="cal card" id="cal">
+      <div class="cal-head">
+        <button class="ghost-ic" id="cal-prev" aria-label="Anterior">‹</button>
+        <span id="cal-title"></span>
+        <button class="ghost-ic" id="cal-next" aria-label="Siguiente">›</button>
+        <div class="seg small" id="cal-mode">
+          <button data-mode="week" class="on">Semana</button>
+          <button data-mode="month">Mes</button>
+        </div>
+      </div>
+      <div id="cal-body"></div>
     </div>
 
-    <div class="card">
-      <div class="card-head"><h2>Hábitos</h2><span id="habit-count" class="pill"></span></div>
-      <ul id="habit-list" class="list"></ul>
-      <form id="habit-form" class="row">
-        <input id="habit-input" placeholder="Nuevo hábito (ej. Leer 20 min)" autocomplete="off" maxlength="60">
-        <button class="btn" type="submit">+</button>
-      </form>
+    <div class="day-head">
+      <div>
+        <h2 id="day-title"></h2>
+        <p id="day-sub" class="muted small"></p>
+      </div>
+      <span id="day-est" class="chip dark"></span>
     </div>
+
+    <form id="task-form" class="add-row">
+      <input id="task-input" placeholder="Nueva tarea…" autocomplete="off" maxlength="120">
+      <select id="task-est" aria-label="Tiempo estimado"></select>
+      <button class="add-btn" type="submit" aria-label="Agregar">+</button>
+    </form>
+
+    <ul id="task-list" class="tasks"></ul>
+    <p class="hint muted small" id="drag-hint">Mantén presionada una tarea y arrástrala para cambiar su prioridad.</p>
+
+    <div class="section-title" id="habits-anchor">
+      <h2>Hábitos</h2>
+      <span id="habit-count" class="chip"></span>
+    </div>
+    <div id="habit-groups"></div>
+    <form id="habit-form" class="add-row">
+      <input id="habit-input" placeholder="Nuevo hábito…" autocomplete="off" maxlength="60">
+      <select id="habit-group" aria-label="Momento del día">
+        <option value="morning">Mañana</option>
+        <option value="afternoon">Tarde</option>
+        <option value="evening">Noche</option>
+      </select>
+      <button class="add-btn" type="submit" aria-label="Agregar hábito">+</button>
+    </form>
   </section>
 
-  <!-- FOCO -->
-  <section id="tab-foco" class="tab">
+  <!-- FOCUS -->
+  <section id="tab-focus" class="tab">
     <div class="card center">
       <div class="seg" id="mode-seg">
         <button data-mode="focus" class="on">Foco</button>
         <button data-mode="break">Descanso</button>
       </div>
+      <div id="focus-task" class="focus-task"></div>
       <div class="ring-wrap">
         <svg viewBox="0 0 120 120" class="ring">
           <circle cx="60" cy="60" r="52" class="ring-bg"/>
@@ -60,53 +110,82 @@
         </svg>
         <div class="ring-text" id="timer">25:00</div>
       </div>
-      <div class="row gap">
+      <div class="row-center">
         <button id="timer-start" class="btn big">Iniciar</button>
         <button id="timer-reset" class="btn ghost big">Reiniciar</button>
       </div>
-      <p class="muted small">Puedes salir de la app; el tiempo sigue corriendo.</p>
+      <label class="small muted pick">Tarea asociada
+        <select id="focus-pick"></select>
+      </label>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Foco hoy</h2><span id="focus-today" class="pill"></span></div>
+      <div class="card-head"><h3>Foco de la semana</h3><span id="focus-today" class="chip"></span></div>
       <div class="bars" id="focus-bars"></div>
     </div>
   </section>
 
-  <!-- SALUD -->
-  <section id="tab-salud" class="tab">
+  <!-- HEALTH -->
+  <section id="tab-health" class="tab">
     <div class="card">
-      <div class="card-head"><h2>Agua</h2><span id="water-label" class="pill"></span></div>
+      <div class="card-head"><h3>Agua</h3><span id="water-label" class="chip"></span></div>
       <div id="water-glasses" class="glasses"></div>
-      <div class="row gap">
+      <div class="row-center">
         <button id="water-minus" class="btn ghost">−1 vaso</button>
         <button id="water-plus" class="btn">+1 vaso</button>
       </div>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Sueño</h2><span id="sleep-label" class="pill"></span></div>
+      <div class="card-head"><h3>Sueño</h3><span id="sleep-label" class="chip"></span></div>
       <input type="range" id="sleep-range" min="0" max="12" step="0.5" value="0">
-      <div class="row between small muted"><span>0 h</span><span>6 h</span><span>12 h</span></div>
+      <div class="scale small muted"><span>0 h</span><span>6 h</span><span>12 h</span></div>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Ánimo</h2><span id="mood-label" class="pill"></span></div>
+      <div class="card-head"><h3>Ánimo</h3><span id="mood-label" class="chip"></span></div>
       <div class="moods" id="moods">
         <button data-m="1">😞</button><button data-m="2">😕</button><button data-m="3">😐</button><button data-m="4">🙂</button><button data-m="5">😄</button>
       </div>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Últimos 7 días</h2></div>
-      <h3 class="small muted">Agua (vasos)</h3><div class="bars" id="water-bars"></div>
-      <h3 class="small muted">Sueño (horas)</h3><div class="bars" id="sleep-bars"></div>
-      <h3 class="small muted">Ánimo</h3><div class="bars" id="mood-bars"></div>
+      <div class="card-head"><h3>Últimos 7 días</h3></div>
+      <p class="small muted lbl">Agua (vasos)</p><div class="bars" id="water-bars"></div>
+      <p class="small muted lbl">Sueño (horas)</p><div class="bars" id="sleep-bars"></div>
+      <p class="small muted lbl">Ánimo</p><div class="bars" id="mood-bars"></div>
     </div>
+  </section>
+
+  <!-- SUMMARY -->
+  <section id="tab-summary" class="tab">
+    <div class="card">
+      <div class="cal-head">
+        <button class="ghost-ic" id="sum-prev" aria-label="Mes anterior">‹</button>
+        <span id="sum-title"></span>
+        <button class="ghost-ic" id="sum-next" aria-label="Mes siguiente">›</button>
+      </div>
+      <div class="heat-dow"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+      <div id="heat" class="heat"></div>
+      <div class="legend small muted">Menos <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> Más</div>
+    </div>
+    <div class="stats" id="month-stats"></div>
+    <div class="card" id="day-detail"></div>
   </section>
 </main>
 
-<nav class="tabs">
-  <button data-tab="hoy" class="on"><span>✓</span>Hoy</button>
-  <button data-tab="foco"><span>◷</span>Foco</button>
-  <button data-tab="salud"><span>♥</span>Salud</button>
+<nav class="tabbar">
+  <button data-tab="tasks" class="on" aria-label="Tasks">
+    <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Tasks</span>
+  </button>
+  <button data-tab="focus" aria-label="Focus">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg><span>Focus</span>
+  </button>
+  <button data-tab="health" aria-label="Health">
+    <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Health</span>
+  </button>
+  <button data-tab="summary" aria-label="Summary">
+    <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span>Summary</span>
+  </button>
 </nav>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <dialog id="settings">
   <form method="dialog" class="settings">
@@ -116,11 +195,11 @@
     <label>Meta de agua (vasos) <input type="number" id="set-water" min="1" max="20"></label>
     <hr>
     <p class="small muted">Tus datos se guardan solo en este teléfono. Haz un respaldo de vez en cuando.</p>
-    <div class="row gap">
+    <div class="row-center">
       <button type="button" id="export" class="btn ghost">Exportar respaldo</button>
       <label class="btn ghost file">Importar<input type="file" id="import" accept="application/json" hidden></label>
     </div>
-    <div class="row gap end"><button class="btn" id="settings-save" value="save">Listo</button></div>
+    <div class="row-end"><button class="btn" value="save">Listo</button></div>
   </form>
 </dialog>
 
