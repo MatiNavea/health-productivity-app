@@ -8,7 +8,7 @@
   const CHEVRON = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
   const TOMATO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg>';
   const EST_OPTIONS = [5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180];
-  const PROJECT_COLORS = ['#B0C0CC', '#8EA39D', '#C7B49F', '#A9A3C4', '#D9DFE3', '#C99A94'];
+  const PROJECT_COLORS = ['#6EA1C0', '#C7B49F', '#8EBFA8', '#A9A3C4', '#D99A8F', '#9FB7C9'];
   const REPEAT_LABEL = { daily: 'Cada día', weekdays: 'Días hábiles', weekly: 'Cada semana' };
 
   // ---------- Estado ----------
@@ -22,7 +22,7 @@
     focus: {},      // {fecha: minutos}
     health: {},     // {fecha: {water, sleep, mood}}
     workdays: {},   // {fecha: {start: ms, end: ms|null}}
-    settings: { focusMin: 25, breakMin: 5, waterGoal: 8, workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], report: 'weekly' },
+    settings: { focusMin: 25, breakMin: 5, waterGoal: 8, workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5], report: 'weekly', theme: 'auto' },
     timer: null,
     focusTask: null,
     lastProject: null,
@@ -55,6 +55,16 @@
     return s;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  // ---------- Tema claro / oscuro ----------
+  function applyTheme() {
+    const t = state.settings.theme || 'auto';
+    if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('delta-theme', t); } catch (e) {}
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    const m = document.querySelector('meta[name=theme-color]'); if (m && bg) m.setAttribute('content', bg);
+  }
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme());
 
   // ---------- Utilidades ----------
   const z = (n) => String(n).padStart(2, '0');
@@ -204,7 +214,7 @@
       body.innerHTML = Array.from({ length: 7 }, (_, i) => {
         const d = addDays(mon, i), k = dayKey(d);
         const list = tasksOn(k), pend = list.filter((t) => !t.done).length;
-        const label = list.length ? (pend ? `${pend} pend.` : '✓ listo') : '';
+        const label = list.length ? `<i class="${pend ? '' : 'done'}" title="${pend ? pend + ' pendientes' : 'listo'}"></i>` : '';
         return `<button class="dchip ${k === today ? 'today' : ''} ${k === selected ? 'sel' : ''}" data-k="${k}">
           <span class="dw">${DOW_SHORT[d.getDay()]}</span><span class="dn">${d.getDate()}</span><span class="dc">${label}</span></button>`;
       }).join('');
@@ -711,14 +721,21 @@
     if (timer().running) tick = setInterval(renderTimer, 500);
   }
   // ---------- Sonidos: mezclador (generados en el teléfono) + música de YouTube ----------
+  // Grabaciones reales (carpeta sounds/, ver CREDITS.md) + ruido marrón generado
   const AMBIENT = [
-    { id: 'rain', name: 'Lluvia', ic: '🌧' },
-    { id: 'sea', name: 'Mar', ic: '🌊' },
-    { id: 'storm', name: 'Tormenta', ic: '⛈' },
-    { id: 'wind', name: 'Viento', ic: '🍃' },
+    { id: 'rain', name: 'Lluvia', ic: '🌧', file: 'light-rain' },
+    { id: 'window', name: 'Lluvia en la ventana', ic: '🪟', file: 'rain-on-window' },
+    { id: 'storm', name: 'Tormenta', ic: '⛈', file: 'thunder' },
+    { id: 'sea', name: 'Mar', ic: '🌊', file: 'waves' },
+    { id: 'river', name: 'Río', ic: '🏞', file: 'river' },
+    { id: 'wind', name: 'Viento', ic: '💨', file: 'wind' },
+    { id: 'forest', name: 'Viento en los árboles', ic: '🌲', file: 'wind-in-trees' },
+    { id: 'fire', name: 'Fogata', ic: '🔥', file: 'campfire' },
   ];
   const OTHER = [
-    { id: 'cafe', name: 'Cafetería', ic: '☕', note: 'Murmullo y tazas' },
+    { id: 'cafe', name: 'Cafetería', ic: '☕', note: 'Conversaciones y tazas', file: 'cafe' },
+    { id: 'library', name: 'Biblioteca', ic: '📚', note: 'Silencio con vida', file: 'library' },
+    { id: 'keyboard', name: 'Teclado', ic: '⌨️', note: 'Alguien escribiendo', file: 'keyboard' },
     { id: 'brown', name: 'Ruido de concentración', ic: '〰', note: 'Ruido marrón, parecido al del video de estudio' },
   ];
   const MUSIC = [
@@ -726,78 +743,50 @@
     { id: 'nWjC1RnLYbM', name: 'Piano tranquilo', note: 'Lofi Girl · en vivo' },
     { id: '74cOUSKXMz0', name: 'Estudio 50-10', note: 'iCanStudy · 3 horas' },
   ];
-  const mix = () => (state.mix ||= {});            // {rain: 0.6, cafe: 0.4, ...}
-  const channels = {};                              // nodos activos por sonido
+  const ALL_SOUNDS = [...AMBIENT, ...OTHER];
+  const mix = () => {
+    const m = (state.mix ||= {});
+    Object.keys(m).forEach((k) => { if (!ALL_SOUNDS.some((x) => x.id === k)) delete m[k]; });
+    return m;
+  };
+  const channels = {};
+  const buffers = {};      // archivos ya decodificados
+  const loading = new Set();
   let previewing = false;
 
-  function noiseBuf(kind, secs = 6) {
-    const len = audioCtx.sampleRate * secs, buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate), d = buf.getChannelData(0);
-    let last = 0, b0 = 0, b1 = 0, b2 = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
-      else if (kind === 'pink') { b0 = 0.997 * b0 + w * 0.029591; b1 = 0.985 * b1 + w * 0.032534; b2 = 0.95 * b2 + w * 0.048056; d[i] = (b0 + b1 + b2 + w * 0.05) * 2.2; }
-      else d[i] = w;
-    }
+  function brownBuffer() {
+    const len = audioCtx.sampleRate * 6, buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate), d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
     return buf;
   }
-  function loopSrc(kind) { const s = audioCtx.createBufferSource(); s.buffer = noiseBuf(kind); s.loop = true; s.start(); return s; }
-  function filt(type, f, q = 0.7) { const x = audioCtx.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; }
-  function lfoTo(param, rate, depth, base) { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = rate; g.gain.value = depth; if (base != null) param.value = base; o.connect(g); g.connect(param); o.start(); return o; }
-  const gainOf = (v) => { const g = audioCtx.createGain(); g.gain.value = v; return g; };
-
-  // Construye cada sonido; devuelve {out, stop()}
+  async function getBuffer(x) {
+    if (buffers[x.id]) return buffers[x.id];
+    if (!x.file) return (buffers[x.id] = brownBuffer());
+    loading.add(x.id); if ($('#sounds').open) renderMixer();
+    try {
+      const res = await fetch(`sounds/${x.file}.mp3`);
+      const arr = await res.arrayBuffer();
+      buffers[x.id] = await new Promise((ok, ko) => audioCtx.decodeAudioData(arr, ok, ko));
+    } catch (e) { toast('No se pudo cargar ' + x.name + '. Revisa tu conexión'); }
+    loading.delete(x.id); if ($('#sounds').open) renderMixer();
+    return buffers[x.id];
+  }
   function buildSound(id) {
+    const x = ALL_SOUNDS.find((s) => s.id === id);
     const out = audioCtx.createGain(); out.gain.value = 0;
-    const stops = [], timers = [];
-    const chain = (src, ...nodes) => { let n = src; nodes.forEach((x) => { n.connect(x); n = x; }); n.connect(out); stops.push(src); };
-    if (id === 'rain' || id === 'storm') {
-      chain(loopSrc('white'), filt('highpass', 900), filt('lowpass', 7000), gainOf(id === 'storm' ? 0.55 : 0.4));
-      chain(loopSrc('pink'), filt('bandpass', 2500, 0.4), gainOf(0.25));
-    }
-    if (id === 'storm') {
-      chain(loopSrc('brown'), filt('lowpass', 160), gainOf(0.5));
-      const thunder = () => {
-        const src = audioCtx.createBufferSource(); src.buffer = noiseBuf('brown', 5);
-        const f = filt('lowpass', 220), g = audioCtx.createGain(), t0 = audioCtx.currentTime;
-        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(1.4, t0 + 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.5);
-        src.connect(f); f.connect(g); g.connect(out); src.start(); src.stop(t0 + 5);
-        timers.push(setTimeout(thunder, 14000 + Math.random() * 26000));
-      };
-      timers.push(setTimeout(thunder, 5000));
-    }
-    if (id === 'sea') {
-      const g = audioCtx.createGain(); stops.push(lfoTo(g.gain, 0.085, 0.35, 0.45));
-      const f = filt('lowpass', 700); stops.push(lfoTo(f.frequency, 0.085, 350, 700));
-      chain(loopSrc('brown'), f, g);
-      const g2 = audioCtx.createGain(); stops.push(lfoTo(g2.gain, 0.085, 0.08, 0.08));
-      chain(loopSrc('white'), filt('bandpass', 3000, 0.5), g2);
-    }
-    if (id === 'wind') {
-      const f = filt('bandpass', 500, 1.2); stops.push(lfoTo(f.frequency, 0.05, 300, 550));
-      const g = audioCtx.createGain(); stops.push(lfoTo(g.gain, 0.11, 0.25, 0.55));
-      chain(loopSrc('pink'), f, g);
-    }
-    if (id === 'brown') chain(loopSrc('brown'), filt('lowpass', 500), gainOf(0.8));
-    if (id === 'cafe') {
-      // murmullo: varias "voces" de ruido filtrado cuyo volumen sube y baja
-      for (let v = 0; v < 5; v++) {
-        const g = audioCtx.createGain(); stops.push(lfoTo(g.gain, 0.3 + Math.random() * 1.4, 0.09, 0.1));
-        chain(loopSrc('pink'), filt('bandpass', 350 + Math.random() * 700, 2.5), g);
-      }
-      chain(loopSrc('brown'), filt('lowpass', 400), gainOf(0.18));
-      // tazas y cucharas de vez en cuando
-      const clink = () => {
-        const t0 = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
-        o.type = 'sine'; o.frequency.value = 2200 + Math.random() * 2200;
-        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.05 + Math.random() * 0.05, t0 + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.35);
-        o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + 0.4);
-        timers.push(setTimeout(clink, 1500 + Math.random() * 6000));
-      };
-      timers.push(setTimeout(clink, 1200));
-    }
     out.connect(audioCtx.destination);
-    return { out, stop: () => { timers.forEach(clearTimeout); stops.forEach((n) => { try { n.stop(); } catch (e) {} }); try { out.disconnect(); } catch (e) {} } };
+    const ch = { out, src: null, stopped: false };
+    getBuffer(x).then((buf) => {
+      if (!buf || ch.stopped) return;
+      const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
+      if (x.file === undefined) { const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; src.connect(f); f.connect(out); }
+      else src.connect(out);
+      src.start(0, Math.random() * Math.max(0, buf.duration - 1));
+      ch.src = src;
+    });
+    ch.stop = () => { ch.stopped = true; try { ch.src && ch.src.stop(); } catch (e) {} try { out.disconnect(); } catch (e) {} };
+    return ch;
   }
   const audioActive = () => previewing || (timer().running && timer().mode === 'focus');
   function syncSound() {
@@ -814,13 +803,13 @@
     Object.entries(want).forEach(([id, vol]) => {
       if (!audioCtx) return;
       if (!channels[id]) channels[id] = buildSound(id);
-      channels[id].out.gain.setTargetAtTime(vol * 0.9, audioCtx.currentTime, 0.4);
+      channels[id].out.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.4);
     });
     syncMusic(active);
     updateSoundBtn();
   }
   function updateSoundBtn() {
-    const names = [...AMBIENT, ...OTHER].filter((x) => mix()[x.id]).map((x) => x.name);
+    const names = ALL_SOUNDS.filter((x) => mix()[x.id]).map((x) => x.name);
     if (state.music) names.push((MUSIC.find((x) => x.id === state.music.id) || state.music).name);
     $('#sound-btn').textContent = names.length ? '♫ ' + names.join(' + ') : '♫ Silencio';
     $('#sound-btn').classList.toggle('on', names.length > 0);
@@ -834,15 +823,16 @@
   function mixRow(x) {
     const vol = mix()[x.id];
     return `<div class="mix-row ${vol ? 'on' : ''}" data-id="${x.id}">
-      <button type="button" class="mix-toggle"><span class="mix-ic">${x.ic}</span><span><b>${x.name}</b>${x.note ? `<small>${x.note}</small>` : ''}</span><i class="mix-dot"></i></button>
+      <button type="button" class="mix-toggle"><span class="mix-ic">${x.ic}</span><span><b>${x.name}</b>${loading.has(x.id) ? '<small>Cargando…</small>' : x.note ? `<small>${x.note}</small>` : ''}</span><i class="mix-dot"></i></button>
       ${vol ? `<input type="range" min="0.05" max="1" step="0.05" value="${vol}" aria-label="Volumen de ${x.name}">` : ''}
     </div>`;
   }
   function renderMixer() {
     $('#mix-ambient').innerHTML = AMBIENT.map(mixRow).join('');
     $('#mix-other').innerHTML = OTHER.map(mixRow).join('');
-    const n = AMBIENT.filter((x) => mix()[x.id]).length;
+    const n = AMBIENT.filter((x) => mix()[x.id]).length, n2 = OTHER.filter((x) => mix()[x.id]).length;
     $('#amb-count').textContent = n ? `· ${n} activo${n > 1 ? 's' : ''}` : '';
+    $('#other-count').textContent = n2 ? `· ${n2} activo${n2 > 1 ? 's' : ''}` : '';
     const cur = state.music;
     const list = [...MUSIC]; if (cur && !MUSIC.some((m) => m.id === cur.id)) list.push({ id: cur.id, name: cur.name, note: 'Tu enlace' });
     $('#mix-music').innerHTML = list.map((m) => `<button type="button" class="music-opt ${cur && cur.id === m.id ? 'on' : ''}" data-m="${m.id}"><b>${esc(m.name)}</b><small>${esc(m.note || '')}</small></button>`).join('');
@@ -1119,6 +1109,7 @@
     const s = state.settings;
     $('#set-focus').value = s.focusMin; $('#set-break').value = s.breakMin; $('#set-water').value = s.waterGoal;
     $('#set-wstart').value = s.workStart; $('#set-wend').value = s.workEnd;
+    $('#set-theme').value = s.theme || 'auto';
     renderProjectSettings();
     dlg.showModal();
   }
@@ -1128,6 +1119,7 @@
     s.focusMin = clamp($('#set-focus').value, 1, 120, s.focusMin);
     s.breakMin = clamp($('#set-break').value, 1, 60, s.breakMin);
     s.waterGoal = clamp($('#set-water').value, 1, 20, s.waterGoal);
+    s.theme = $('#set-theme').value; applyTheme();
     if (/^\d\d:\d\d$/.test($('#set-wstart').value)) s.workStart = $('#set-wstart').value;
     if (/^\d\d:\d\d$/.test($('#set-wend').value)) s.workEnd = $('#set-wend').value;
     if ((old.focusMin !== s.focusMin || old.breakMin !== s.breakMin) && !timer().running) setMode(timer().mode);
@@ -1297,6 +1289,7 @@
     if ($('#tab-summary').classList.contains('active')) renderSummary();
     if ($('#tab-report').classList.contains('active')) renderReport();
   }
+  applyTheme();
   ensureRecurring([dayKey()]);
   renderAll();
   showTab('tasks');

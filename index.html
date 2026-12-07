@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1B2029">
+<meta name="theme-color" content="#13242D">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,6 +13,12 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<script>/* aplicar el tema antes de dibujar, para evitar parpadeo */
+try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  var light = t === 'light' || (t !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
+  document.querySelector('meta[name=theme-color]').setAttribute('content', light ? '#F1F0EE' : '#13242D');
+  if (light) document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]').setAttribute('content', 'default'); } catch (e) {}
+</script>
 </head>
 <body>
 
@@ -225,12 +231,15 @@
 <dialog id="sounds" class="sheet">
   <form method="dialog" class="settings">
     <div class="sheet-head"><h2>Sonidos</h2><button class="btn ghost" value="close">Listo</button></div>
-    <p class="small muted" style="margin:0">Combina sonidos a tu gusto. Suenan mientras corre el foco; aquí los puedes probar.</p>
-    <details class="mix-group" open>
+    <p class="small muted" style="margin:0">Toca una categoría y combina los sonidos que quieras. Suenan mientras corre el foco; aquí los puedes probar.</p>
+    <details class="mix-group" id="amb-group">
       <summary>Ambiente <span id="amb-count" class="muted small"></span></summary>
       <div id="mix-ambient"></div>
     </details>
-    <div id="mix-other"></div>
+    <details class="mix-group" id="other-group">
+      <summary>Lugares y foco <span id="other-count" class="muted small"></span></summary>
+      <div id="mix-other"></div>
+    </details>
     <details class="mix-group" id="music-group">
       <summary>Música <span id="music-now" class="muted small"></span></summary>
       <p class="small muted" style="margin:4px 0 8px">Se reproduce desde YouTube y necesita internet. Elige una a la vez.</p>
@@ -275,6 +284,7 @@
 <dialog id="settings">
   <form method="dialog" class="settings">
     <h2>Ajustes</h2>
+    <label>Tema <select id="set-theme"><option value="auto">Automático</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label>
     <label>Minutos de foco <input type="number" id="set-focus" min="1" max="120"></label>
     <label>Minutos de descanso <input type="number" id="set-break" min="1" max="60"></label>
     <label>Meta de agua (vasos) <input type="number" id="set-water" min="1" max="20"></label>

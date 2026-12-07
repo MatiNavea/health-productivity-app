@@ -7,14 +7,14 @@ Parte de la línea de apps **Delta** de matinavea-lab. El símbolo es un porfiro
 App web instalable (PWA) para iPhone, con tema oscuro y cuatro pestañas:
 
 - **Tasks**: calendario semanal o mensual; tareas por día con subtareas, etiquetas con color, tiempo estimado, hora estimada de término y vista por horario; prioridad arrastrando (mantener presionado) y borrar deslizando a la izquierda, con opción de deshacer; tareas recurrentes; bandeja sin fecha; jornada laboral (iniciar/terminar); botón "Hacer pomodoro para esta tarea" con comparación estimado vs real; mensajes de ánimo; 
-- **Focus**: foco de la semana arriba; pomodoro asociado a una tarea; mezclador de sonidos combinables generados en el teléfono (lluvia, mar, tormenta, viento, cafetería, ruido marrón) y música de YouTube (Lofi Girl, piano, video de estudio o tu propio link).
+- **Focus**: foco de la semana arriba; pomodoro asociado a una tarea; mezclador de sonidos combinables con grabaciones reales (lluvia, tormenta, mar, río, viento, fogata, cafetería, biblioteca, teclado; ver CREDITS.md) y ruido marrón y música de YouTube (Lofi Girl, piano, video de estudio o tu propio link).
 - **Habits**: hábitos por momento del día con racha y registro de 14 días; mantén presionado un hábito para editarlo o borrarlo.
 - **Health**: agua, sueño y ánimo, con gráficos de los últimos 7 días.
 - **Summary**: calendario del mes en que cada día se colorea según cuánto cumpliste (tareas, hábitos y foco), más el detalle de cada día.
 
 El **Reporte del día** (en el menú lateral) resume jornada, foco, tareas, hábitos y salud, y se puede compartir o copiar. La primera vez, un asistente pregunta tu nombre, a qué te dedicas (y sugiere etiquetas), tu horario y días de trabajo, y tus metas; se puede editar después en **Perfil**. Desde el menú lateral (☰ o deslizando desde el borde izquierdo) se accede a todas las secciones y a los ajustes.
 
-Paleta: Pearl `#F6F2EF`, Harbor `#B0C0CC`, Midnight `#363E4F`, Santorini `#D9DFE3`, Sea Green `#8EA39D`.
+Paleta: Frost `#0E5B8B`, Heaven `#6EA1C0`, Snowflake `#F1F0EE`, Mountains `#346283`, The Gorge `#1E3743`, con modo claro y oscuro (automático o elegido en Ajustes).
 
 Los datos se guardan solo en el teléfono (localStorage). Desde Ajustes puedes exportar e importar un respaldo en JSON.
 
