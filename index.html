@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=202612081500">
+<link rel="stylesheet" href="style.css?v=202612081520">
 <script>/* aplicar el tema antes de dibujar, para evitar parpadeo */
 try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
   var light = t === 'light' || (t !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
@@ -279,6 +279,13 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
   </form>
 </dialog>
 
+<dialog id="profile-sheet" class="sheet">
+  <form method="dialog" class="settings">
+    <div class="sheet-head"><span class="small muted">Perfil</span><button class="btn ghost" value="close">Listo</button></div>
+    <div id="pf-body"></div>
+  </form>
+</dialog>
+
 <div id="goal-party" class="goal-party" hidden>
   <div class="gp-card">
     <div class="gp-burst" aria-hidden="true"></div>
@@ -393,6 +400,6 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
   </form>
 </dialog>
 
-<script src="app.js?v=202612081500"></script>
+<script src="app.js?v=202612081520"></script>
 </body>
 </html>

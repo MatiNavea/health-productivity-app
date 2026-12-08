@@ -50,7 +50,7 @@
     }
     s.tasks = s.tasks.map((t) => ({ project: null, recurId: null, ...t }));
     s.settings = { ...d.settings, ...s.settings };
-    s.recurring ||= []; s.goals ||= []; s.workdays ||= {}; s.projects ||= []; s.profile = { ...d.profile, ...(s.profile || {}) };
+    s.recurring ||= []; s.goals ||= []; s.achievements ||= {}; s.workdays ||= {}; s.projects ||= []; s.profile = { ...d.profile, ...(s.profile || {}) };
     s.v = 3;
     return s;
   }
@@ -1540,7 +1540,7 @@
   // ---------- Goals: metas y desafíos, como un juego ----------
   // =====================================================================
   // Niveles con la secuencia del metamorfismo progrado: cada nivel, más presión y temperatura.
-  const LEVELS = ['Arcilla', 'Lutita', 'Pizarra', 'Filita', 'Esquisto', 'Gneis', 'Migmatita', 'Granulita', 'Eclogita'];
+  const LEVELS = ['Arcilla', 'Lutita', 'Pizarra', 'Filita', 'Esquisto', 'Anfibolita', 'Gneis', 'Migmatita', 'Granulita'];
   const XP_PER_LEVEL = 150;
   const TITLE_SUG = ['Terminar el paper', 'Leer un libro', 'Correr 10 km', 'Ordenar la pieza', 'Aprender a cocinar 5 platos', 'Ahorrar para un viaje'];
   const PACT_SUG = {
@@ -1572,16 +1572,67 @@
   }
   const openGoalMenus = new Set();
 
+  // ---------- Logros: se acumulan y se ven en tu perfil ----------
+  function maxStreak(g) {
+    const keys = Object.keys(g.checkins || {}).sort();
+    let best = 0, cur = 0, prev = null;
+    keys.forEach((k) => {
+      if (g.checkins[k] === true) { cur = prev && addDaysKey(prev, 1) === k && cur ? cur + 1 : 1; best = Math.max(best, cur); }
+      else cur = 0;
+      prev = k;
+    });
+    return best;
+  }
+  const ACHIEVEMENTS = [
+    { id: 'paso', name: 'Primer paso', desc: 'Completa un paso de una meta.', test: (G) => G.some((g) => g.steps.some((s) => s.done)) },
+    { id: 'palabra', name: 'Palabra cumplida', desc: 'Cumple tu pacto un día.', test: (G) => G.some((g) => Object.values(g.checkins || {}).some((v) => v === true)) },
+    { id: 'semana', name: 'Una semana firme', desc: 'Cumple tu pacto 7 días seguidos.', test: (G) => G.some((g) => maxStreak(g) >= 7) },
+    { id: 'piedra', name: 'Constancia de piedra', desc: 'Cumple tu pacto 21 días seguidos.', test: (G) => G.some((g) => maxStreak(g) >= 21) },
+    { id: 'meta1', name: 'Primera cumbre', desc: 'Logra tu primera meta.', test: (G) => G.some((g) => g.status === 'done') },
+    { id: 'tiempo', name: 'Justo a tiempo', desc: 'Logra una meta dentro del plazo.', test: (G) => G.some((g) => g.status === 'done' && g.doneOn <= g.end) },
+    { id: 'impecable', name: 'Impecable', desc: 'Logra una meta sin fallar el pacto (al menos 3 días registrados).', test: (G) => G.some((g) => { const v = Object.values(g.checkins || {}); return g.status === 'done' && v.length >= 3 && v.every((x) => x === true); }) },
+    { id: 'fondista', name: 'Fondista', desc: 'Logra una meta de 30 días o más.', test: (G) => G.some((g) => g.status === 'done' && daysBetween(g.start, g.end) + 1 >= 30) },
+    { id: 'cinco', name: 'Cordillera', desc: 'Logra 5 metas.', test: (G) => G.filter((g) => g.status === 'done').length >= 5 },
+    { id: 'esquisto', name: 'Grado esquisto', desc: 'Llega al nivel Esquisto.', test: () => levelInfo(totalXp()).n >= 4 },
+    { id: 'gneis', name: 'Grado gneis', desc: 'Llega al nivel Gneis.', test: () => levelInfo(totalXp()).n >= 6 },
+    { id: 'granulita', name: 'Grado granulita', desc: 'Llega al nivel más alto.', test: () => levelInfo(totalXp()).n >= 8 },
+  ];
+  // revisa logros nuevos; los ya ganados no se pierden aunque borres una meta
+  function checkAchievements() {
+    state.achievements ||= {};
+    const fresh = ACHIEVEMENTS.filter((a) => !state.achievements[a.id] && a.test(state.goals));
+    fresh.forEach((a) => { state.achievements[a.id] = dayKey(); });
+    if (fresh.length) { save(); setTimeout(() => toast(`¡Nuevo logro: ${fresh.map((a) => a.name).join(', ')}!`), 2400); }
+    return fresh;
+  }
+  function openProfile() {
+    const xp = totalXp(), L = levelInfo(xp), got = state.achievements || {};
+    const done = state.goals.filter((g) => g.status === 'done').length;
+    const best = Math.max(0, ...state.goals.map(maxStreak));
+    const n = ACHIEVEMENTS.filter((a) => got[a.id]).length;
+    $('#pf-body').innerHTML = `<div class="pf-head"><div class="pf-av">${esc((state.profile.name || '?').charAt(0).toUpperCase())}</div><div><h2>${esc(state.profile.name || 'Tu perfil')}</h2><span class="small muted">Nivel ${L.n + 1} · ${L.name} · ${xp} puntos</span></div></div>
+      <div class="pf-stats"><div><b>${done}</b><span>metas logradas</span></div><div><b>${best}</b><span>mejor racha de pacto</span></div><div><b>${n}/${ACHIEVEMENTS.length}</b><span>logros</span></div></div>
+      <h3 class="pf-sec">Logros</h3>
+      <div class="ach-grid">${ACHIEVEMENTS.map((a) => `<div class="ach ${got[a.id] ? 'on' : ''}"><span class="ach-ic" aria-hidden="true">${got[a.id] ? '◆' : '◇'}</span><b>${esc(a.name)}</b><span>${got[a.id] ? `Ganado el ${fmtDate(got[a.id])}` : esc(a.desc)}</span></div>`).join('')}</div>
+      <h3 class="pf-sec">Escala de niveles</h3>
+      <ol class="lv-scale">${LEVELS.map((name, i) => `<li class="${i < L.n ? 'past' : i === L.n ? 'now' : ''}"><span>${name}</span><small>${i * XP_PER_LEVEL} pts</small></li>`).join('')}</ol>
+      <p class="small muted" style="margin:14px 0 0">Más adelante podrás guardar tu perfil en una cuenta y compartir tus logros.</p>`;
+    $('#profile-sheet').showModal();
+  }
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-act="profile"]')) openProfile(); });
+
   // ---------- pantalla ----------
   function renderGoals() {
     if (!$('#tab-goals')) return;
+    checkAchievements();
     const xp = totalXp(), L = levelInfo(xp);
     const done = state.goals.filter((g) => g.status === 'done');
     const best = Math.max(0, ...state.goals.filter((g) => g.status === 'active').map(pactStreak));
     $('#level-card').innerHTML = `<div class="lv-top"><div><span class="small muted">Nivel ${L.n + 1}</span><h2>${L.name}</h2></div><div class="lv-xp"><b>${xp}</b><span class="small muted">puntos</span></div></div>
       <div class="lv-bar"><i style="width:${L.next ? L.into / L.need * 100 : 100}%"></i></div>
-      <p class="small muted" style="margin:8px 0 0">${L.next ? `Te faltan ${L.need - L.into} puntos para subir a ${L.next}.` : 'Llegaste al grado más alto. Eres eclogita pura.'}</p>
-      <div class="lv-stats"><span><b>${done.length}</b> ${done.length === 1 ? 'meta lograda' : 'metas logradas'}</span><span><b>${best}</b> ${best === 1 ? 'día' : 'días'} de pacto seguidos</span></div>`;
+      <p class="small muted" style="margin:8px 0 0">${L.next ? `Te faltan ${L.need - L.into} puntos para subir a ${L.next}.` : 'Llegaste a granulita, el grado más alto. Ya fundiste la corteza inferior.'}</p>
+      <div class="lv-stats"><span><b>${done.length}</b> ${done.length === 1 ? 'meta lograda' : 'metas logradas'}</span><span><b>${best}</b> ${best === 1 ? 'día' : 'días'} de pacto seguidos</span></div>
+      <button class="btn ghost lv-profile" data-act="profile">Mi perfil y logros · ${ACHIEVEMENTS.filter((a) => (state.achievements || {})[a.id]).length}/${ACHIEVEMENTS.length}</button>`;
     const active = state.goals.filter((g) => g.status === 'active').sort((a, b) => a.end.localeCompare(b.end));
     $('#goals-active').innerHTML = active.length ? active.map(goalCard).join('') : `<div class="card goal-empty"><h3>Ponte un desafío</h3><p class="small muted">Elige una meta, un plazo y, si te atreves, un pacto: algo que harás o dejarás de hacer hasta lograrla. Cada paso suma puntos.</p></div>`;
     const finished = state.goals.filter((g) => g.status !== 'active').sort((a, b) => (b.doneOn || b.end).localeCompare(a.doneOn || a.end));
@@ -1653,11 +1704,13 @@
     const before = levelInfo(totalXp());
     g.status = 'done'; g.doneOn = dayKey();
     g.steps.forEach((s) => { if (!s.done) { s.done = true; s.doneOn = g.doneOn; } });
-    save(); renderGoals();
+    save();
+    const fresh = checkAchievements();
+    renderGoals();
     const after = levelInfo(totalXp());
     $('#gp-title').textContent = '¡Meta lograda!';
     $('#gp-text').textContent = `${g.title}${g.reward ? `. Ahora sí: ${g.reward}.` : '.'}`;
-    $('#gp-xp').textContent = `${goalXp(g)} puntos con esta meta${after.n > before.n ? ` · ¡Subiste a ${after.name}!` : ''}`;
+    $('#gp-xp').textContent = `${goalXp(g)} puntos con esta meta${after.n > before.n ? ` · ¡Subiste a ${after.name}!` : ''}${fresh.length ? ` · Nuevo logro: ${fresh.map((a) => a.name).join(', ')}` : ''}`;
     $('#goal-party').hidden = false;
     $('#gp-ok').focus();
     void snap;
