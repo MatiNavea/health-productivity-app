@@ -1,6 +1,6 @@
 // Service worker: guarda la app en caché para que funcione sin conexión.
 // Sube el número de versión cuando cambies archivos, para que el iPhone baje la nueva.
-const CACHE = 'phi-v17';
+const CACHE = 'phi-v18';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/logo.svg'];
 

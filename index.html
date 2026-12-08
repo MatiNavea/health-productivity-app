@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=202612071540">
+<link rel="stylesheet" href="style.css?v=202612081500">
 <script>/* aplicar el tema antes de dibujar, para evitar parpadeo */
 try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
   var light = t === 'light' || (t !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
@@ -45,6 +45,7 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
     <button data-go="calendar">Calendario del mes</button>
     <button data-go="inbox">Bandeja sin fecha</button>
     <button data-go="habits">Hábitos</button>
+    <button data-go="goals">Metas y desafíos</button>
     <button data-go="focus">Pomodoro</button>
     <button data-go="health">Salud</button>
     <button data-go="summary">Resumen</button>
@@ -200,6 +201,14 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
   </section>
 
   <!-- REPORTE -->
+  <!-- GOALS -->
+  <section id="tab-goals" class="tab">
+    <div class="card level-card" id="level-card"></div>
+    <div id="goals-active"></div>
+    <button class="btn big goal-new" id="goal-new">Nueva meta</button>
+    <div id="goals-done"></div>
+  </section>
+
   <section id="tab-report" class="tab">
     <div class="card rep-nav">
       <button class="ghost-ic" id="rep-prev" aria-label="Día anterior">‹</button>
@@ -220,6 +229,9 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
   <button data-tab="habits" aria-label="Habits">
     <svg viewBox="0 0 24 24"><path d="M5 19c0-7 4-12 14-14-1 9-6 14-14 14z"/><path d="M5 19l7-7"/></svg><span>Habits</span>
   </button>
+  <button data-tab="goals" aria-label="Goals">
+    <svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/></svg><span>Goals</span>
+  </button>
   <button data-tab="health" aria-label="Health">
     <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Health</span>
   </button>
@@ -229,6 +241,53 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
 </nav>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<dialog id="goal-wiz" class="sheet">
+  <form method="dialog" class="settings goal-wiz">
+    <div class="sheet-head"><div class="wiz-dots" id="gw-dots"></div><button class="btn ghost" value="cancel">Cerrar</button></div>
+    <div class="gw-step" data-s="0">
+      <h2>¿Qué meta quieres lograr?</h2>
+      <input id="gw-title" class="ob-input" maxlength="80" placeholder="Ej. Terminar el paper" autocomplete="off">
+      <div class="gw-chips" id="gw-title-sug"></div>
+    </div>
+    <div class="gw-step" data-s="1">
+      <h2>¿En cuántos días?</h2>
+      <div class="gw-chips" id="gw-days"></div>
+      <label class="gw-custom">Otro<input id="gw-days-n" type="number" min="1" max="365" inputmode="numeric"></label>
+      <p class="small muted" id="gw-end"></p>
+    </div>
+    <div class="gw-step" data-s="2">
+      <h2>¿La divides en pasos?</h2>
+      <p class="small muted">Opcional. Cada paso que completes suma puntos y lo puedes mandar a tus tareas del día.</p>
+      <div id="gw-steps"></div>
+      <div class="gw-add"><input id="gw-step-new" class="ob-input" placeholder="Ej. Escribir la discusión" autocomplete="off"><button type="button" class="btn ghost" id="gw-step-add">Agregar</button></div>
+    </div>
+    <div class="gw-step" data-s="3">
+      <h2>Tu pacto</h2>
+      <p class="small muted">Opcional. Algo que harás o dejarás de hacer hasta lograrlo. Cada día que lo cumplas suma puntos.</p>
+      <div class="ob-seg" id="gw-pact-type"><button type="button" data-t="no" class="on">No haré…</button><button type="button" data-t="si">Haré…</button></div>
+      <input id="gw-pact" class="ob-input" maxlength="80" placeholder="Ej. tomar Coca-Cola" autocomplete="off">
+      <div class="gw-chips" id="gw-pact-sug"></div>
+    </div>
+    <div class="gw-step" data-s="4">
+      <h2>Tu premio</h2>
+      <p class="small muted">Opcional. Qué te darás cuando lo logres.</p>
+      <input id="gw-reward" class="ob-input" maxlength="80" placeholder="Ej. Una cena en mi lugar favorito" autocomplete="off">
+      <div class="gw-summary" id="gw-summary"></div>
+    </div>
+    <div class="gw-nav"><button type="button" class="btn ghost" id="gw-back">Atrás</button><button type="button" class="btn" id="gw-next">Siguiente</button></div>
+  </form>
+</dialog>
+
+<div id="goal-party" class="goal-party" hidden>
+  <div class="gp-card">
+    <div class="gp-burst" aria-hidden="true"></div>
+    <h2 id="gp-title">¡Meta lograda!</h2>
+    <p id="gp-text"></p>
+    <p class="gp-xp" id="gp-xp"></p>
+    <button class="btn big" id="gp-ok">¡Vamos!</button>
+  </div>
+</div>
 
 <dialog id="sounds" class="sheet">
   <form method="dialog" class="settings">
@@ -334,6 +393,6 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
   </form>
 </dialog>
 
-<script src="app.js?v=202612071540"></script>
+<script src="app.js?v=202612081500"></script>
 </body>
 </html>

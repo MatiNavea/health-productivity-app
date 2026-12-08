@@ -50,7 +50,7 @@
     }
     s.tasks = s.tasks.map((t) => ({ project: null, recurId: null, ...t }));
     s.settings = { ...d.settings, ...s.settings };
-    s.recurring ||= []; s.workdays ||= {}; s.projects ||= []; s.profile = { ...d.profile, ...(s.profile || {}) };
+    s.recurring ||= []; s.goals ||= []; s.workdays ||= {}; s.projects ||= []; s.profile = { ...d.profile, ...(s.profile || {}) };
     s.v = 3;
     return s;
   }
@@ -113,7 +113,7 @@
   const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
 
   // ---------- Navegación ----------
-  const titles = { tasks: 'Tasks', focus: 'Focus', habits: 'Habits', health: 'Health', summary: 'Summary', report: 'Reporte' };
+  const titles = { tasks: 'Tasks', focus: 'Focus', habits: 'Habits', goals: 'Goals', health: 'Health', summary: 'Summary', report: 'Reporte' };
   function showTab(name) {
     $$('.tabbar button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
     $$('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + name));
@@ -123,6 +123,7 @@
     if (name === 'focus') renderFocus();
     if (name === 'report') renderReport();
     if (name === 'habits') renderHabits();
+    if (name === 'goals') renderGoals();
     window.scrollTo(0, 0);
   }
   $$('.tabbar button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -501,12 +502,13 @@
   function toggleTask(t) {
     const snap = snapshot();
     t.done = !t.done; t.doneOn = t.done ? dayKey() : null;
+    syncGoalStep(t);
     save();
     if (t.done) {
       const left = dayTasks().filter((x) => !x.done).length;
       toast(left === 0 ? '¡Terminaste todo! 🎉 Excelente día' : praise(), snap);
     }
-    renderTasks(); renderCal();
+    renderTasks(); renderCal(); renderGoals();
   }
   function deleteTask(t) {
     const snap = snapshot();
@@ -1534,9 +1536,201 @@
     toast(ob.editing ? 'Perfil actualizado' : `¡Bienvenido${ob.name ? ', ' + ob.name : ''}! Agrega tu primera tarea`);
   }
 
+  // =====================================================================
+  // ---------- Goals: metas y desafíos, como un juego ----------
+  // =====================================================================
+  // Niveles con la secuencia del metamorfismo progrado: cada nivel, más presión y temperatura.
+  const LEVELS = ['Arcilla', 'Lutita', 'Pizarra', 'Filita', 'Esquisto', 'Gneis', 'Migmatita', 'Granulita', 'Eclogita'];
+  const XP_PER_LEVEL = 150;
+  const TITLE_SUG = ['Terminar el paper', 'Leer un libro', 'Correr 10 km', 'Ordenar la pieza', 'Aprender a cocinar 5 platos', 'Ahorrar para un viaje'];
+  const PACT_SUG = {
+    no: ['tomar Coca-Cola', 'ver series en la semana', 'usar redes sociales antes de las 12', 'comer dulces', 'pedir delivery'],
+    si: ['levantarme a las 7', 'trabajar 30 minutos diarios en esto', 'caminar 20 minutos al día', 'acostarme antes de las 12'],
+  };
+  const DAY_OPTS = [7, 14, 21, 30, 60, 90];
+  const daysBetween = (a, b) => Math.round((parseKey(b) - parseKey(a)) / 864e5);
+  const addDaysKey = (k, n) => { const d = parseKey(k); d.setDate(d.getDate() + n); return dayKey(d); };
+  const fmtDate = (k) => parseKey(k).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' });
+
+  function goalXp(g) {
+    const steps = g.steps.filter((s) => s.done).length * 10;
+    const pact = Object.values(g.checkins || {}).filter((v) => v === true).length * 5;
+    const done = g.status === 'done' ? 50 + (g.doneOn && g.doneOn <= g.end ? 30 : 0) : 0;
+    return steps + pact + done;
+  }
+  const totalXp = () => state.goals.reduce((s, g) => s + goalXp(g), 0);
+  function levelInfo(xp) {
+    const n = Math.min(LEVELS.length - 1, Math.floor(xp / XP_PER_LEVEL));
+    const into = xp - n * XP_PER_LEVEL;
+    return { n, name: LEVELS[n], next: LEVELS[n + 1] || null, into, need: XP_PER_LEVEL };
+  }
+  function pactStreak(g) {
+    let s = 0, k = dayKey();
+    if (g.checkins[k] === undefined) k = addDaysKey(k, -1); // hoy aún sin marcar no corta la racha
+    while (g.checkins[k] === true) { s++; k = addDaysKey(k, -1); }
+    return s;
+  }
+  const openGoalMenus = new Set();
+
+  // ---------- pantalla ----------
+  function renderGoals() {
+    if (!$('#tab-goals')) return;
+    const xp = totalXp(), L = levelInfo(xp);
+    const done = state.goals.filter((g) => g.status === 'done');
+    const best = Math.max(0, ...state.goals.filter((g) => g.status === 'active').map(pactStreak));
+    $('#level-card').innerHTML = `<div class="lv-top"><div><span class="small muted">Nivel ${L.n + 1}</span><h2>${L.name}</h2></div><div class="lv-xp"><b>${xp}</b><span class="small muted">puntos</span></div></div>
+      <div class="lv-bar"><i style="width:${L.next ? L.into / L.need * 100 : 100}%"></i></div>
+      <p class="small muted" style="margin:8px 0 0">${L.next ? `Te faltan ${L.need - L.into} puntos para subir a ${L.next}.` : 'Llegaste al grado más alto. Eres eclogita pura.'}</p>
+      <div class="lv-stats"><span><b>${done.length}</b> ${done.length === 1 ? 'meta lograda' : 'metas logradas'}</span><span><b>${best}</b> ${best === 1 ? 'día' : 'días'} de pacto seguidos</span></div>`;
+    const active = state.goals.filter((g) => g.status === 'active').sort((a, b) => a.end.localeCompare(b.end));
+    $('#goals-active').innerHTML = active.length ? active.map(goalCard).join('') : `<div class="card goal-empty"><h3>Ponte un desafío</h3><p class="small muted">Elige una meta, un plazo y, si te atreves, un pacto: algo que harás o dejarás de hacer hasta lograrla. Cada paso suma puntos.</p></div>`;
+    const finished = state.goals.filter((g) => g.status !== 'active').sort((a, b) => (b.doneOn || b.end).localeCompare(a.doneOn || a.end));
+    $('#goals-done').innerHTML = finished.length ? `<div class="sec-title">Historial</div><div class="card goal-hist">${finished.map((g) => {
+      const kept = Object.values(g.checkins || {}), pct = kept.length ? Math.round(kept.filter(Boolean).length / kept.length * 100) : null;
+      const label = g.status === 'done' ? (g.doneOn <= g.end ? 'Lograda a tiempo' : `Lograda con ${daysBetween(g.end, g.doneOn)} días extra`) : 'Cerrada sin lograr';
+      return `<div class="gh-row ${g.status}"><span class="gh-ic">${g.status === 'done' ? '★' : '·'}</span><div><b>${esc(g.title)}</b><span class="small muted">${label}${pct != null ? ` · pacto cumplido ${pct} %` : ''} · ${goalXp(g)} puntos</span></div></div>`;
+    }).join('')}</div>` : '';
+  }
+  function goalCard(g) {
+    const today = dayKey();
+    const total = daysBetween(g.start, g.end) + 1, dayN = Math.min(total, daysBetween(g.start, today) + 1), left = daysBetween(today, g.end);
+    const expired = left < 0;
+    const stepsDone = g.steps.filter((s) => s.done).length;
+    const prog = g.steps.length ? stepsDone / g.steps.length : Math.min(1, dayN / total);
+    const ck = g.checkins[today];
+    const streak = pactStreak(g);
+    return `<div class="card goal ${expired ? 'expired' : ''}" data-goal="${g.id}">
+      <div class="goal-head">
+        <div class="goal-ring" style="--p:${prog}"><span>${Math.round(prog * 100)}%</span></div>
+        <div class="goal-t"><h3>${esc(g.title)}</h3>
+          <span class="small muted">${expired ? `Se acabó el plazo el ${fmtDate(g.end)}` : `Día ${dayN} de ${total} · ${left === 0 ? 'último día' : `quedan ${left} ${left === 1 ? 'día' : 'días'}`}`}</span></div>
+        <button class="ghost-ic goal-menu" data-act="menu" aria-label="Opciones">⋯</button>
+      </div>
+      ${g.pact && g.pact.text ? `<div class="pact ${ck === true ? 'kept' : ck === false ? 'broken' : ''}">
+        <div><span class="small muted">Tu pacto</span><b>${g.pact.type === 'no' ? 'No ' : ''}${esc(g.pact.text)}</b>${streak ? `<span class="small muted">${streak} ${streak === 1 ? 'día' : 'días'} seguidos</span>` : ''}</div>
+        ${expired ? '' : ck === undefined ? `<div class="pact-q"><span class="small">¿Lo cumpliste hoy?</span><button class="btn small-btn" data-act="pact-yes">Sí</button><button class="btn ghost small-btn" data-act="pact-no">No</button></div>` : `<button class="pact-undo small" data-act="pact-undo">${ck ? 'Cumplido hoy ✓' : 'Hoy no se pudo'} · cambiar</button>`}
+      </div>` : ''}
+      ${g.steps.length ? `<ul class="goal-steps">${g.steps.map((s) => `<li class="${s.done ? 'done' : ''}"><button class="gs-check" data-act="step" data-s="${s.id}" aria-label="${s.done ? 'Marcar pendiente' : 'Marcar hecho'}">${s.done ? '✓' : ''}</button><span>${esc(s.title)}</span>${!s.done ? (s.taskId && state.tasks.some((t) => t.id === s.taskId && t.date === today) ? '<span class="small muted gs-today">en hoy</span>' : `<button class="gs-today-btn" data-act="today" data-s="${s.id}">Hacer hoy</button>`) : ''}</li>`).join('')}</ul>` : ''}
+      ${g.reward ? `<p class="small muted goal-reward">Tu premio: ${esc(g.reward)}</p>` : ''}
+      ${openGoalMenus.has(g.id) ? `<div class="goal-more"><button class="btn ghost" data-act="edit">Editar</button><button class="btn ghost" data-act="close">Cerrar sin lograr</button><button class="btn ghost danger-txt" data-act="delete">Borrar</button></div>` : ''}
+      <div class="goal-actions">
+        ${expired ? `<button class="btn ghost" data-act="extend">Darme 7 días más</button><button class="btn ghost" data-act="close">Cerrar meta</button>` : ''}
+        <button class="btn" data-act="win">¡Lo logré!</button>
+      </div>
+    </div>`;
+  }
+
+  // ---------- acciones en las tarjetas ----------
+  $('#goals-active').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const g = state.goals.find((x) => x.id === b.closest('[data-goal]').dataset.goal); if (!g) return;
+    const act = b.dataset.act, today = dayKey(), snap = snapshot();
+    if (act === 'pact-yes') { g.checkins[today] = true; save(); renderGoals(); toast(`+5 puntos. ¡Pacto cumplido, vas ${pactStreak(g)} ${pactStreak(g) === 1 ? 'día' : 'días'}!`, snap); }
+    else if (act === 'pact-no') { g.checkins[today] = false; save(); renderGoals(); toast('Mañana es otro día. La racha vuelve a empezar.', snap); }
+    else if (act === 'pact-undo') { delete g.checkins[today]; save(); renderGoals(); }
+    else if (act === 'step') {
+      const s = g.steps.find((x) => x.id === b.dataset.s); s.done = !s.done; s.doneOn = s.done ? today : null;
+      const t = s.taskId && state.tasks.find((x) => x.id === s.taskId);
+      if (t && t.done !== s.done) { t.done = s.done; t.doneOn = s.doneOn; }
+      save(); renderGoals(); renderTasks();
+      if (s.done) toast(g.steps.every((x) => x.done) ? '¡Todos los pasos listos! Toca "¡Lo logré!" para cerrarla' : `+10 puntos. ${praise()}`, snap);
+    }
+    else if (act === 'today') {
+      const s = g.steps.find((x) => x.id === b.dataset.s);
+      const t = { id: uid(), title: s.title, date: today, est: 30, done: false, doneOn: null, order: Math.max(0, ...state.tasks.filter((x) => x.date === today).map((x) => x.order || 0)) + 1, subs: [], focusMin: 0, project: null, recurId: null, goalRef: { g: g.id, s: s.id } };
+      state.tasks.push(t); s.taskId = t.id;
+      save(); renderGoals(); renderTasks(); renderCal();
+      toast(`"${s.title}" quedó en tus tareas de hoy`, snap);
+    }
+    else if (act === 'win') winGoal(g, snap);
+    else if (act === 'extend') { g.end = addDaysKey(today, 7); g.extended = (g.extended || 0) + 1; save(); renderGoals(); toast('Tienes 7 días más. ¡A darlo todo!', snap); }
+    else if (act === 'close') { g.status = 'closed'; g.doneOn = today; save(); renderGoals(); toast('Meta cerrada. Lo que avanzaste igual suma.', snap); }
+    else if (act === 'menu') { if (openGoalMenus.has(g.id)) openGoalMenus.delete(g.id); else openGoalMenus.add(g.id); renderGoals(); }
+    else if (act === 'edit') { openGoalMenus.delete(g.id); openGoalWizard(g); }
+    else if (act === 'delete') { openGoalMenus.delete(g.id); state.goals = state.goals.filter((x) => x !== g); save(); renderGoals(); toast('Meta borrada', snap); }
+  });
+  function winGoal(g, snap) {
+    const before = levelInfo(totalXp());
+    g.status = 'done'; g.doneOn = dayKey();
+    g.steps.forEach((s) => { if (!s.done) { s.done = true; s.doneOn = g.doneOn; } });
+    save(); renderGoals();
+    const after = levelInfo(totalXp());
+    $('#gp-title').textContent = '¡Meta lograda!';
+    $('#gp-text').textContent = `${g.title}${g.reward ? `. Ahora sí: ${g.reward}.` : '.'}`;
+    $('#gp-xp').textContent = `${goalXp(g)} puntos con esta meta${after.n > before.n ? ` · ¡Subiste a ${after.name}!` : ''}`;
+    $('#goal-party').hidden = false;
+    $('#gp-ok').focus();
+    void snap;
+  }
+  $('#gp-ok').addEventListener('click', () => { $('#goal-party').hidden = true; });
+
+  // completar la tarea en Tasks también completa el paso de la meta
+  function syncGoalStep(t) {
+    if (!t.goalRef) return;
+    const g = state.goals.find((x) => x.id === t.goalRef.g); if (!g) return;
+    const s = g.steps.find((x) => x.id === t.goalRef.s); if (!s) return;
+    s.done = t.done; s.doneOn = t.done ? dayKey() : null;
+  }
+
+  // ---------- asistente de nueva meta ----------
+  let gw = null;
+  function openGoalWizard(edit) {
+    gw = edit
+      ? { step: 0, edit, title: edit.title, days: daysBetween(edit.start, edit.end) + 1, steps: edit.steps.map((s) => ({ ...s })), pactType: (edit.pact && edit.pact.type) || 'no', pact: (edit.pact && edit.pact.text) || '', reward: edit.reward || '' }
+      : { step: 0, edit: null, title: '', days: 30, steps: [], pactType: 'no', pact: '', reward: '' };
+    $('#gw-title').value = gw.title; $('#gw-pact').value = gw.pact; $('#gw-reward').value = gw.reward; $('#gw-days-n').value = '';
+    renderGw();
+    $('#goal-wiz').showModal();
+    setTimeout(() => $('#gw-title').focus(), 60);
+  }
+  function renderGw() {
+    $$('.gw-step').forEach((el) => el.classList.toggle('on', +el.dataset.s === gw.step));
+    $('#gw-dots').innerHTML = [0, 1, 2, 3, 4].map((i) => `<i class="${i <= gw.step ? 'on' : ''}"></i>`).join('');
+    $('#gw-back').style.visibility = gw.step ? 'visible' : 'hidden';
+    $('#gw-next').textContent = gw.step === 4 ? (gw.edit ? 'Guardar' : '¡Acepto el desafío!') : (gw.step >= 2 && gw.step <= 4 ? 'Siguiente' : 'Siguiente');
+    $('#gw-title-sug').innerHTML = TITLE_SUG.map((t) => `<button type="button" data-v="${esc(t)}">${esc(t)}</button>`).join('');
+    $('#gw-days').innerHTML = DAY_OPTS.map((d) => `<button type="button" data-d="${d}" class="${d === gw.days ? 'on' : ''}">${d} días</button>`).join('');
+    const start = gw.edit ? gw.edit.start : dayKey();
+    $('#gw-end').textContent = `Termina el ${fmtDate(addDaysKey(start, gw.days - 1))}.`;
+    $('#gw-steps').innerHTML = gw.steps.map((s, i) => `<div class="gw-step-row"><span>${i + 1}.</span><span>${esc(s.title)}</span><button type="button" data-rm="${i}" aria-label="Quitar">×</button></div>`).join('');
+    $$('#gw-pact-type button').forEach((b) => b.classList.toggle('on', b.dataset.t === gw.pactType));
+    $('#gw-pact').placeholder = gw.pactType === 'no' ? 'Ej. tomar Coca-Cola' : 'Ej. levantarme a las 7';
+    $('#gw-pact-sug').innerHTML = PACT_SUG[gw.pactType].map((t) => `<button type="button" data-v="${esc(t)}">${esc(t)}</button>`).join('');
+    if (gw.step === 4) {
+      const p = $('#gw-pact').value.trim();
+      $('#gw-summary').innerHTML = `<b>${esc($('#gw-title').value.trim())}</b><span>En ${gw.days} días${gw.steps.length ? `, en ${gw.steps.length} pasos` : ''}.</span>${p ? `<span>Pacto: ${gw.pactType === 'no' ? 'no ' : ''}${esc(p)}.</span>` : ''}`;
+    }
+  }
+  $('#goal-new').addEventListener('click', () => openGoalWizard(null));
+  $('#gw-title-sug').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { $('#gw-title').value = b.dataset.v; } });
+  $('#gw-days').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (b) { gw.days = +b.dataset.d; $('#gw-days-n').value = ''; renderGw(); } });
+  $('#gw-days-n').addEventListener('input', (e) => { const n = Math.max(1, Math.min(365, +e.target.value || 0)); if (n) { gw.days = n; renderGw(); } });
+  function addGwStep() { const v = $('#gw-step-new').value.trim(); if (!v) return; gw.steps.push({ id: uid(), title: v, done: false, doneOn: null }); $('#gw-step-new').value = ''; renderGw(); $('#gw-step-new').focus(); }
+  $('#gw-step-add').addEventListener('click', addGwStep);
+  $('#gw-step-new').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addGwStep(); } });
+  $('#gw-steps').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { gw.steps.splice(+b.dataset.rm, 1); renderGw(); } });
+  $('#gw-pact-type').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { gw.pactType = b.dataset.t; renderGw(); } });
+  $('#gw-pact-sug').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) $('#gw-pact').value = b.dataset.v; });
+  $('#goal-wiz').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id !== 'gw-step-new' && e.target.tagName === 'INPUT') { e.preventDefault(); $('#gw-next').click(); } });
+  $('#gw-back').addEventListener('click', () => { if (gw.step > 0) { gw.step--; renderGw(); } });
+  $('#gw-next').addEventListener('click', () => {
+    if (gw.step === 0 && !$('#gw-title').value.trim()) { $('#gw-title').focus(); return; }
+    if (gw.step < 4) { gw.step++; renderGw(); return; }
+    const snap = snapshot();
+    const pact = $('#gw-pact').value.trim();
+    const data = { title: $('#gw-title').value.trim(), steps: gw.steps, pact: pact ? { type: gw.pactType, text: gw.pactType === 'no' ? pact.replace(/^no\s+/i, '') : pact } : null, reward: $('#gw-reward').value.trim() };
+    if (gw.edit) {
+      Object.assign(gw.edit, data, { end: addDaysKey(gw.edit.start, gw.days - 1) });
+    } else {
+      state.goals.push({ id: uid(), ...data, start: dayKey(), end: addDaysKey(dayKey(), gw.days - 1), checkins: {}, status: 'active', created: Date.now() });
+    }
+    save(); $('#goal-wiz').close(); showTab('goals'); renderGoals();
+    toast(gw.edit ? 'Meta actualizada' : `¡Desafío aceptado! Tienes ${gw.days} días.`, snap);
+  });
+
   // ---------- Inicio ----------
   function renderAll() {
-    renderCal(); renderTasks(); renderHabits(); renderFocus(); renderHealth();
+    renderCal(); renderTasks(); renderHabits(); renderFocus(); renderHealth(); renderGoals();
     if ($('#tab-summary').classList.contains('active')) renderSummary();
     if ($('#tab-report').classList.contains('active')) renderReport();
   }

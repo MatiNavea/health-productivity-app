@@ -44,3 +44,7 @@ sw.js           service worker (funcionamiento sin conexión)
 manifest.json   datos para instalarla como app
 icons/          íconos
 ```
+
+## Goals: metas y desafíos
+
+Una meta con plazo en días, pasos opcionales (que se pueden mandar a las tareas del día) y un pacto opcional: algo que harás o dejarás de hacer hasta lograrla, con registro diario y racha. Cada paso, día de pacto cumplido y meta lograda suma puntos; los niveles siguen la secuencia del metamorfismo progrado (Arcilla → Lutita → Pizarra → Filita → Esquisto → Gneis → Migmatita → Granulita → Eclogita).
