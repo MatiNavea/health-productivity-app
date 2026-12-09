@@ -18,7 +18,7 @@
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="icons/splash-828x1792.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=202612090230">
+<link rel="stylesheet" href="style.css?v=202612090300">
 <script>/* aplicar el tema antes de dibujar, para evitar parpadeo */
 try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
   var light = t === 'light' || (t !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
@@ -54,7 +54,6 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
     <button data-go="habits">Hábitos</button>
     <button data-go="goals">Metas y desafíos</button>
     <button data-go="focus">Pomodoro</button>
-    <button data-go="health">Salud</button>
     <button data-go="summary">Resumen</button>
     <hr>
     <button data-go="profile">Perfil y preferencias</button>
@@ -239,9 +238,6 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
   <button data-tab="goals" aria-label="Goals">
     <svg viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/></svg><span>Goals</span>
   </button>
-  <button data-tab="health" aria-label="Health">
-    <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Health</span>
-  </button>
   <button data-tab="summary" aria-label="Summary">
     <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span>Summary</span>
   </button>
@@ -398,6 +394,13 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
     <ul id="set-projects" class="set-projects"></ul>
     <div class="sub-form"><input id="new-project" placeholder="Nueva etiqueta…" maxlength="30"><button type="button" id="add-project" aria-label="Agregar etiqueta">+</button></div>
     <hr>
+    <h3>Agua, sueño y ánimo</h3>
+    <p class="small muted">Ahora viven en Sigma Fit, junto a tu entrenamiento y alimentación. Exporta tu historial y en Sigma Fit ve a Ajustes → "Traer agua, sueño y ánimo desde Phi Tasks".</p>
+    <div class="row-center">
+      <button type="button" id="export-health" class="btn ghost">Exportar salud</button>
+      <a class="btn ghost" href="https://matinavea-lab.github.io/sigma-fit/" target="_blank" rel="noopener">Abrir Sigma Fit</a>
+    </div>
+    <hr>
     <h3>Apoya el proyecto</h3>
     <p class="small muted">Phi Tasks es gratis y sin publicidad. Si te sirve, cuéntalo en una opinión o ayuda a mantenerla.</p>
     <div class="row-center">
@@ -414,7 +417,7 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
   </form>
 </dialog>
 
-<script src="app.js?v=202612090230"></script>
+<script src="app.js?v=202612090300"></script>
 <script>addEventListener('load',function(){setTimeout(function(){var s=document.getElementById('splash');if(s){s.classList.add('out');setTimeout(function(){s.remove()},500)}},300)});</script>
 </body>
 </html>

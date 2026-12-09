@@ -1223,9 +1223,6 @@
   let hcalIndex = 0;
   function habitCalendars() {
     const list = state.habits.map((h, i) => ({ key: 'h:' + h.id, name: h.name, ic: GROUP_IC[h.group] || '•', color: i % 3, done: (k) => habitDone(h, k), due: (k) => scheduledOn(h, k) }));
-    list.push({ key: 'water', name: `Agua · ${state.settings.waterGoal} vasos`, ic: '💧', color: 1, done: (k) => (state.health[k]?.water || 0) >= state.settings.waterGoal });
-    list.push({ key: 'sleep', name: 'Dormir 7 h o más', ic: '☾', color: 2, done: (k) => (state.health[k]?.sleep || 0) >= 7 });
-    list.push({ key: 'mood', name: 'Buen ánimo', ic: '🙂', color: 0, done: (k) => (state.health[k]?.mood || 0) >= 4 });
     list.push({ key: 'focus', name: 'Días con foco', ic: '◷', color: 1, done: (k) => (state.focus[k] || 0) > 0 });
     return list;
   }
@@ -1264,7 +1261,7 @@
         <div><b>${ts.filter((t) => t.done).length}/${ts.length}</b><span>tareas</span></div>
         <div><b>${hs.filter((x) => scheduledOn(x, k) && habitDone(x, k)).length}/${hs.filter((x) => scheduledOn(x, k)).length}</b><span>hábitos</span></div>
         <div><b>${fmtMin(state.focus[k] || 0)}</b><span>de foco</span></div>
-        <div><b>${h.water || 0} 💧 · ${h.sleep != null ? h.sleep + ' h' : '—'} · ${h.mood ? moodEmoji[h.mood] : '—'}</b><span>agua · sueño · ánimo</span></div>
+        ${h.water || h.sleep != null || h.mood ? `<div><b>${h.water || 0} 💧 · ${h.sleep != null ? h.sleep + ' h' : '—'} · ${h.mood ? moodEmoji[h.mood] : '—'}</b><span>agua · sueño · ánimo</span></div>` : ''}
       </div>
       ${ts.length ? `<ul class="detail-list">${ts.map((t) => `<li class="${t.done ? 'done' : ''}">${t.done ? '✓' : '○'} ${esc(t.title)}</li>`).join('')}</ul>` : ''}
       <button class="mini" id="detail-report" style="margin-top:12px">Ver reporte de este día</button>`;
@@ -1297,7 +1294,7 @@
       'Completadas:', ...(r.done.length ? r.done.map((t) => `  ✓ ${t.title}${proj(t)} — estimado ${fmtMin(t.est)}${t.focusMin ? `, real ${fmtMin(t.focusMin)}` : ''}`) : ['  —']), '',
       'Pendientes:', ...(r.pend.length ? r.pend.map((t) => `  ○ ${t.title}${proj(t)} — ${fmtMin(t.est)}`) : ['  —']), '',
       `Hábitos: ${r.habitsDone.length} de ${r.habitsDue.length}${r.habitsDone.length ? ' (' + r.habitsDone.map((x) => x.name).join(', ') + ')' : ''}`,
-      `Salud: agua ${r.h.water || 0} vasos · sueño ${r.h.sleep != null ? r.h.sleep + ' h' : '—'} · ánimo ${r.h.mood ? moodNames[r.h.mood] : '—'}`,
+      ...(r.h.water || r.h.sleep != null || r.h.mood ? [`Salud: agua ${r.h.water || 0} vasos · sueño ${r.h.sleep != null ? r.h.sleep + ' h' : '—'} · ánimo ${r.h.mood ? moodNames[r.h.mood] : '—'}`] : []),
     ];
     return lines.join('\n');
   }
@@ -1321,7 +1318,7 @@
       <div class="card">
         <div class="detail-grid" style="margin:0">
           <div><b>${r.habitsDone.length}/${r.habitsDue.length}</b><span>hábitos</span></div>
-          <div><b>${r.h.water || 0} 💧 · ${r.h.sleep != null ? r.h.sleep + ' h' : '—'} · ${r.h.mood ? moodEmoji[r.h.mood] : '—'}</b><span>agua · sueño · ánimo</span></div>
+          ${r.h.water || r.h.sleep != null || r.h.mood ? `<div><b>${r.h.water || 0} 💧 · ${r.h.sleep != null ? r.h.sleep + ' h' : '—'} · ${r.h.mood ? moodEmoji[r.h.mood] : '—'}</b><span>agua · sueño · ánimo</span></div>` : ''}
         </div>
       </div>
       <div class="row-center">
@@ -1377,6 +1374,10 @@
     if (/^\d\d:\d\d$/.test($('#set-wend').value)) s.workEnd = $('#set-wend').value;
     if ((old.focusMin !== s.focusMin || old.breakMin !== s.breakMin) && !timer().running) setMode(timer().mode);
     save(); renderAll();
+  });
+  $('#export-health').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ app: 'phi-tasks', kind: 'salud', exported: new Date().toISOString(), health: state.health }, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `phi-salud-para-sigma-${dayKey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   });
   $('#export').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
