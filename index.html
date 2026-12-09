@@ -18,7 +18,7 @@
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="icons/splash-828x1792.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=202612090320">
+<link rel="stylesheet" href="style.css?v=202612090400">
 <script>/* aplicar el tema antes de dibujar, para evitar parpadeo */
 try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
   var light = t === 'light' || (t !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
@@ -27,6 +27,22 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
 </script>
 </head>
 <body>
+<div id="moved" class="moved" role="dialog" aria-label="Phi Tasks se mudó">
+  <div class="moved-in">
+    <img src="icons/icon-192.png" alt="">
+    <h2>Phi Tasks se mudó</h2>
+    <p>Ahora vive junto a Delta Finance y Sigma Fit, con cuenta para respaldar tus tareas y el aviso del pomodoro con el teléfono bloqueado. Lleva tus datos en tres pasos:</p>
+    <ol>
+      <li><b>Descarga tu respaldo</b> con el botón de abajo y guárdalo en Archivos.</li>
+      <li><b>Abre la nueva dirección</b> y agrégala a tu pantalla de inicio (Compartir → Agregar a inicio).</li>
+      <li>En la nueva Phi, toca <b>"Importa tu respaldo"</b> en la bienvenida y elige el archivo. Después puedes borrar este ícono.</li>
+    </ol>
+    <button class="btn" id="moved-export">1 · Descargar mi respaldo</button>
+    <a class="btn" id="moved-go" href="https://matinavea-lab.github.io/phi-tasks/" target="_blank" rel="noopener">2 · Abrir la nueva Phi Tasks</a>
+    <button class="btn ghost" id="moved-later">Seguir aquí por ahora</button>
+  </div>
+</div>
+
 <div id="splash" style="background:var(--bg);color:var(--text)" aria-hidden="true"><img src="icons/icon-192.png" alt=""><span>Phi Tasks</span></div>
 
 <header class="top">
@@ -417,7 +433,21 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
   </form>
 </dialog>
 
-<script src="app.js?v=202612090320"></script>
+<script src="app.js?v=202612090400"></script>
 <script>addEventListener('load',function(){setTimeout(function(){var s=document.getElementById('splash');if(s){s.classList.add('out');setTimeout(function(){s.remove()},500)}},300)});</script>
+<script>
+(function () {
+  var m = document.getElementById('moved');
+  if (sessionStorage.getItem('phi-moved-later')) m.remove();
+  else {
+    document.getElementById('moved-later').onclick = function () { sessionStorage.setItem('phi-moved-later', '1'); m.remove(); };
+    document.getElementById('moved-export').onclick = function () {
+      var raw = localStorage.getItem('dia-app-v1') || '{}';
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+      a.download = 'phi-tasks-respaldo-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+    };
+  }
+})();
+</script>
 </body>
 </html>
