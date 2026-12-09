@@ -1438,7 +1438,7 @@
     const step = STEPS[ob.step];
     let body = '';
     if (step === 'welcome') body = `
-      <img src="icons/icon-192.png" class="ob-logo" alt="">
+      <div class="ob-hero"><svg class="ob-fol" viewBox="0 0 400 130" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1"><path d="M0 22 C80 14 140 44 200 36 S320 8 400 20"/><path d="M0 46 C70 38 150 68 210 60 S330 30 400 44"/><path d="M0 70 C90 62 140 94 200 86 S310 56 400 68"/><path d="M0 94 C60 88 160 114 220 104 S340 80 400 92"/><path d="M0 118 C80 112 150 130 210 126 S320 104 400 114"/></g></svg><img src="icons/icon-192.png" alt=""></div>
       <h2>${ob.editing ? 'Tu perfil' : 'Bienvenido a Phi Tasks'}</h2>
       <p class="ob-sub">${ob.editing ? 'Ajusta la app a cómo trabajas.' : 'Organiza tus tareas, tu foco y tu salud en un solo lugar. Te haré unas preguntas rápidas para adaptarla a ti.'}</p>
       <label class="ob-label">¿Cómo te llamas?</label>
@@ -1473,8 +1473,8 @@
       <p class="ob-sub small">Próximamente: crea tu cuenta y recibe un informe semanal en tu correo.</p>`;
     const last = ob.step === STEPS.length - 1;
     el.innerHTML = `
-      <div class="ob-top">${ob.step > 0 ? '<button type="button" class="ob-back" id="ob-back">‹ Atrás</button>' : '<span></span>'}
-        <div class="ob-dots">${STEPS.map((_, i) => `<i class="${i === ob.step ? 'on' : i < ob.step ? 'past' : ''}"></i>`).join('')}</div>
+      <div class="ob-bars">${STEPS.map((_, i) => `<i class="${i <= ob.step ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="ob-top">${ob.step > 0 ? '<button type="button" class="ob-back" id="ob-back">‹ Atrás</button>' : '<span></span>'}<span></span>
         ${ob.editing && !last ? '<button type="button" class="ob-back" id="ob-close">Cerrar</button>' : '<span></span>'}</div>
       <div class="ob-body">${body}</div>
       <button type="button" class="btn ob-next" id="ob-next">${last ? (ob.editing ? 'Guardar' : 'Empezar') : step === 'welcome' && !ob.editing ? 'Comenzar' : 'Siguiente'}</button>`;
