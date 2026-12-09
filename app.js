@@ -843,12 +843,20 @@
   $$('#mode-seg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
   $('#timer-start').addEventListener('click', () => {
     const t = timer(); unlockAudio();
+    if (!t.running && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
     if (t.running) { t.remaining = remainingMs(); t.running = false; } else { t.endsAt = Date.now() + t.remaining; t.running = true; }
     save(); renderTimer(); syncSound();
   });
   $('#timer-reset').addEventListener('click', () => { setMode(timer().mode); syncSound(); });
   $('#focus-pick').addEventListener('change', (e) => { state.focusTask = e.target.value || null; save(); renderFocus(); });
 
+  // aviso del sistema al terminar cada fase, con un consejo distinto cada vez
+  const BREAK_TIPS = ['Aprovecha de levantarte y estirar 🧘', 'Hidrátate: toma un vaso de agua 💧', 'Mira algo lejano 20 segundos para descansar la vista 👀', 'Camina un poco y suelta los hombros 🚶', 'Respira hondo tres veces 🌬️', 'Abre una ventana y toma aire fresco 🌿', 'Endereza la espalda y mueve el cuello despacio 🙆'];
+  function phaseNotify(wasFocus) {
+    const body = wasFocus ? `Pomodoro completo. ${BREAK_TIPS[Math.floor(Math.random() * BREAK_TIPS.length)]}` : 'Descanso terminado. ¡A seguir con foco! 🎯';
+    try { if ('Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then((r) => r.showNotification(wasFocus ? '¡Pomodoro completo!' : 'Volvamos al foco', { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'pomodoro', renotify: true, vibrate: [200, 100, 200] })); } catch (e) {}
+    return body;
+  }
   function startPomodoroFor(t) {
     state.focusTask = t.id;
     if (!timer().running) setMode('focus');
@@ -864,10 +872,10 @@
       const task = state.tasks.find((x) => x.id === state.focusTask);
       if (task) task.focusMin = (task.focusMin || 0) + state.settings.focusMin;
       state.timer = { mode: 'break', running: false, remaining: durationOf('break'), endsAt: 0 };
-      toast('¡Pomodoro completo! Toma un descanso ☕');
+      toast(phaseNotify(true));
     } else {
       state.timer = { mode: 'focus', running: false, remaining: durationOf('focus'), endsAt: 0 };
-      toast('Descanso terminado. ¡A seguir!');
+      toast(phaseNotify(false));
     }
     save(); renderFocus(); renderTasks(); syncSound();
   }
