@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=202612090200">
+<link rel="stylesheet" href="style.css?v=202612090215">
 <script>/* aplicar el tema antes de dibujar, para evitar parpadeo */
 try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
   var light = t === 'light' || (t !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
@@ -391,6 +391,13 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
     <ul id="set-projects" class="set-projects"></ul>
     <div class="sub-form"><input id="new-project" placeholder="Nueva etiqueta…" maxlength="30"><button type="button" id="add-project" aria-label="Agregar etiqueta">+</button></div>
     <hr>
+    <h3>Apoya el proyecto</h3>
+    <p class="small muted">Phi Tasks es gratis y sin publicidad. Si te sirve, cuéntalo en una opinión o ayuda a mantenerla.</p>
+    <div class="row-center">
+      <a class="btn ghost" href="https://matinavea-lab.github.io/apps/phi-tasks/#opiniones" target="_blank" rel="noopener">Dejar una opinión</a>
+      <a class="btn hidden" data-donate target="_blank" rel="noopener">Aportar</a>
+    </div>
+    <hr>
     <p class="small muted">Tus datos se guardan solo en este teléfono. Haz un respaldo de vez en cuando.</p>
     <div class="row-center">
       <button type="button" id="export" class="btn ghost">Exportar respaldo</button>
@@ -400,6 +407,6 @@ try { var t = localStorage.getItem('delta-theme'); if (t === 'light' || t === 'd
   </form>
 </dialog>
 
-<script src="app.js?v=202612090200"></script>
+<script src="app.js?v=202612090215"></script>
 </body>
 </html>

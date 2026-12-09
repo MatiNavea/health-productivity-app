@@ -1396,6 +1396,17 @@
   });
 
 
+
+  // Apoya el proyecto: opinión pública y aporte voluntario (el link de aporte vive en matinavea-lab.github.io/apoyo.json)
+  let supportCfg = null;
+  function applySupport(root = document) {
+    const put = (j) => $$('[data-donate]', root).forEach((a) => { if (j && j.donateUrl) { a.href = j.donateUrl; a.classList.remove('hidden'); if (j.label) a.textContent = j.label; } });
+    if (supportCfg) { put(supportCfg); return; }
+    fetch('https://matinavea-lab.github.io/apoyo.json', { cache: 'no-cache' }).then((r) => r.json()).then((j) => { supportCfg = j; put(j); }).catch(() => {});
+  }
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-go="settings"]')) setTimeout(() => applySupport(), 50); }, true);
+  applySupport();
+
   // ---------- Bienvenida y perfil ----------
   const OCCUPATIONS = {
     estudiante: { label: 'Estudiante', ic: '🎓', tags: ['Ramos', 'Estudio', 'Trabajos', 'Personal'] },
